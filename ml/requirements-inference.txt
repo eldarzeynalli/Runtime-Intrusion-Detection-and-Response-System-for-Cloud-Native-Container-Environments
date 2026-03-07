@@ -1,0 +1,30 @@
+# ml/requirements-inference.txt
+# Minimal dependencies for the ML inference Docker image.
+# Does NOT include training tools (mlflow, jupyter, xgboost, matplotlib, pytest).
+#
+# Note: imbalanced-learn is required because dataset.py imports SMOTE at module
+# level (top-level import), so it must be present even though SMOTE is never
+# called during inference.
+
+# -- Deep learning (CPU-only wheel — no CUDA libs, ~200MB vs ~2.5GB)
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.2.2+cpu
+
+# -- Data --
+numpy==1.26.4
+pandas==2.2.2
+
+# -- ML (preprocessor) --
+scikit-learn==1.6.1
+joblib==1.4.0
+imbalanced-learn==0.13.0
+
+# -- API service --
+fastapi==0.111.0
+uvicorn[standard]==0.29.0
+pydantic==2.7.1
+prometheus_client==0.20.0
+
+# -- Utilities --
+tqdm==4.66.2
+pyyaml==6.0.1
