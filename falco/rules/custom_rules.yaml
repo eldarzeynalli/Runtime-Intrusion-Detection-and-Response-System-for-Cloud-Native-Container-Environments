@@ -1,0 +1,232 @@
+# falco/rules/custom_rules.yaml
+# ============================================================
+# IDS Project — Custom Falco Detection Rules
+#
+# Priority levels: EMERGENCY > ALERT > CRITICAL > ERROR >
+#                  WARNING > NOTICE > INFORMATIONAL > DEBUG
+#
+# These rules cover the key attack categories in the threat
+# model:  container escape, privilege escalation, lateral
+# movement, data exfiltration, and crypto-mining.
+# ============================================================
+
+# ------------------------------------------------------------
+# Macros (reusable predicates)
+# ------------------------------------------------------------
+
+- macro: container
+  condition: container.id != host
+
+- macro: sensitive_files
+  condition: >
+    fd.name startswith /etc/shadow or
+    fd.name startswith /etc/passwd or
+    fd.name startswith /root/.ssh or
+    fd.name startswith /proc/1/mem or
+    fd.name startswith /var/run/docker.sock or
+    fd.name startswith /run/containerd/containerd.sock
+
+- macro: privileged_container
+  condition: container.privileged = true
+
+- macro: shell_binaries
+  condition: >
+    proc.name in (bash, sh, zsh, dash, fish, ksh,
+                  tcsh, ash, rbash, busybox)
+
+- macro: package_managers
+  condition: >
+    proc.name in (apt, apt-get, yum, dnf, apk,
+                  pip, pip3, npm, gem, cargo)
+
+- macro: network_tool
+  condition: >
+    proc.name in (nmap, nc, netcat, ncat, curl, wget,
+                  masscan, socat, ssh, scp, rsync)
+
+- macro: known_safe_containers
+  condition: >
+    container.image.repository in (
+      "gcr.io/google_containers/pause",
+      "k8s.gcr.io/pause"
+    )
+
+# ------------------------------------------------------------
+# Lists
+# ------------------------------------------------------------
+
+- list: high_risk_syscalls
+  items: [ptrace, process_vm_readv, process_vm_writev, unshare,
+          setns, keyctl, add_key, request_key]
+
+- list: mining_keywords
+  items: [xmrig, minerd, cpuminer, ethminer, claymore,
+          monero, stratum+tcp, stratum+ssl]
+
+# ------------------------------------------------------------
+# RULE 1: Shell Spawned in Container
+# Detects: attacker gaining interactive shell access
+# ------------------------------------------------------------
+
+- rule: Shell Spawned in Container
+  desc: >
+    A shell binary was spawned inside a container. This is suspicious
+    in production workloads that should not require interactive shells.
+  condition: >
+    spawned_process
+    and container
+    and shell_binaries
+    and not proc.pname in (entrypoint, init, tini, s6-svscan)
+  output: >
+    Shell spawned in container
+    (pod=%k8s.pod.name ns=%k8s.ns.name image=%container.image.repository
+     shell=%proc.name pid=%proc.pid parent=%proc.pname cmdline=%proc.cmdline)
+  priority: WARNING
+  tags: [shell, container, T1059.004]
+
+# ------------------------------------------------------------
+# RULE 2: Privileged Container Executing Network Tool
+# Detects: lateral movement / reconnaissance from privileged pod
+# ------------------------------------------------------------
+
+- rule: Privileged Container Running Network Scanner
+  desc: >
+    A network scanning or tunneling tool was executed inside a privileged
+    container, which may indicate lateral movement or reconnaissance.
+  condition: >
+    spawned_process
+    and container
+    and privileged_container
+    and network_tool
+  output: >
+    Network tool in privileged container
+    (pod=%k8s.pod.name ns=%k8s.ns.name image=%container.image.repository
+     tool=%proc.name cmdline=%proc.cmdline user=%user.name)
+  priority: CRITICAL
+  tags: [network, privileged, lateral-movement, T1046]
+
+# ------------------------------------------------------------
+# RULE 3: Access to Sensitive Host Files
+# Detects: container escape / credential theft
+# ------------------------------------------------------------
+
+- rule: Read Sensitive File Untrusted
+  desc: >
+    A process inside a container is reading sensitive host files such as
+    /etc/shadow, /proc/1/mem, or the Docker socket. Indicates escape attempt.
+  condition: >
+    open_read
+    and container
+    and sensitive_files
+    and not proc.name in (falco, falcosidekick)
+  output: >
+    Sensitive file read in container
+    (pod=%k8s.pod.name ns=%k8s.ns.name file=%fd.name
+     proc=%proc.name cmdline=%proc.cmdline user=%user.name)
+  priority: CRITICAL
+  tags: [file-access, container-escape, T1552.004]
+
+# ------------------------------------------------------------
+# RULE 4: Container Escape via /proc/1/mem Write
+# Detects: direct memory write for privilege escalation
+# ------------------------------------------------------------
+
+- rule: Write to /proc/1/mem
+  desc: >
+    A process is attempting to write to /proc/1/mem, a classic container
+    escape technique that overwrites init process memory.
+  condition: >
+    open_write
+    and fd.name = /proc/1/mem
+  output: >
+    Write attempt to /proc/1/mem detected
+    (pod=%k8s.pod.name ns=%k8s.ns.name
+     proc=%proc.name pid=%proc.pid user=%user.name)
+  priority: EMERGENCY
+  tags: [container-escape, memory-write, T1611]
+
+# ------------------------------------------------------------
+# RULE 5: Unexpected outbound connection on high port
+# Detects: reverse shell / C2 callback
+# ------------------------------------------------------------
+
+- rule: Unexpected Outbound Connection (Reverse Shell Indicator)
+  desc: >
+    A process inside a container is establishing a new outbound TCP connection
+    to an unusual destination port. May indicate reverse shell or C2 beacon.
+  condition: >
+    outbound
+    and container
+    and fd.sport > 1024
+    and not (proc.name in (curl, wget) and fd.dport in (80, 443))
+    and not proc.name in (prometheus, node_exporter, falco)
+  output: >
+    Unexpected outbound connection from container
+    (pod=%k8s.pod.name ns=%k8s.ns.name proc=%proc.name
+     src=%fd.cip:%fd.sport dst=%fd.sip:%fd.dport)
+  priority: WARNING
+  tags: [network, reverse-shell, c2, T1071]
+
+# ------------------------------------------------------------
+# RULE 6: Crypto-mining Process Detected
+# Detects: resource abuse / cryptojacking
+# ------------------------------------------------------------
+
+- rule: Crypto Mining Activity Detected
+  desc: >
+    A process name or command-line argument matches known crypto-mining
+    tools or pool connection strings.
+  condition: >
+    spawned_process
+    and (
+      proc.name in (mining_keywords)
+      or proc.cmdline contains "stratum+"
+      or proc.cmdline contains "--donate-level"
+    )
+  output: >
+    Crypto mining detected
+    (pod=%k8s.pod.name ns=%k8s.ns.name proc=%proc.name
+     cmdline=%proc.cmdline container=%container.id)
+  priority: ALERT
+  tags: [cryptomining, resource-abuse, T1496]
+
+# ------------------------------------------------------------
+# RULE 7: Package Manager Execution in Container
+# Detects: runtime software installation (supply chain risk)
+# ------------------------------------------------------------
+
+- rule: Package Manager Executed in Running Container
+  desc: >
+    A package manager was executed inside a running container.
+    Production images should be immutable; this indicates a backdoor
+    installation or supply-chain attack.
+  condition: >
+    spawned_process
+    and container
+    and package_managers
+  output: >
+    Package manager executed in container
+    (pod=%k8s.pod.name ns=%k8s.ns.name image=%container.image.repository
+     manager=%proc.name cmdline=%proc.cmdline)
+  priority: ERROR
+  tags: [package-manager, supply-chain, T1072]
+
+# ------------------------------------------------------------
+# RULE 8: Ptrace Anti-Debug / Injection
+# Detects: ptrace-based process injection or debugging
+# ------------------------------------------------------------
+
+- rule: Ptrace Used in Container
+  desc: >
+    The ptrace syscall was invoked inside a container. Legitimate use is
+    rare in production; this may indicate process injection or debugging.
+  condition: >
+    syscall.type = ptrace
+    and container
+    and not proc.name in (strace, gdb, lldb)
+  output: >
+    ptrace in container
+    (pod=%k8s.pod.name ns=%k8s.ns.name proc=%proc.name
+     pid=%proc.pid target_pid=%evt.arg.pid)
+  priority: CRITICAL
+  tags: [ptrace, injection, T1055]

@@ -1,0 +1,74 @@
+# falco/config/falco.yaml
+# ============================================================
+# Falco configuration for the IDS project.
+# Override defaults for thesis experiment environment.
+# ============================================================
+
+# ---- Rules files ----
+rules_file:
+  - /etc/falco/falco_rules.yaml          # upstream base rules
+  - /etc/falco/falco_rules.local.yaml    # upstream local overrides
+  - /etc/falco/custom_rules.yaml         # IDS project custom rules (mounted)
+
+# ---- Event sources ----
+# Use the eBPF driver (preferred; requires kernel ≥ 5.8 + BTF)
+engine:
+  kind: ebpf
+  ebpf:
+    probe: ${FALCO_BPF_PROBE}           # path to .o file, or blank for auto-detect
+
+# ---- Output ----
+json_output: true
+json_include_output_property: true
+json_include_tags_property: true
+
+# Buffered output reduces CPU overhead at the cost of slight latency
+buffered_outputs: false
+
+# ---- Stdout output ----
+stdout_output:
+  enabled: true
+
+# ---- File output (also consumed by Logstash) ----
+file_output:
+  enabled: true
+  keep_alive: false
+  filename: /var/log/falco/alerts.json
+
+# ---- gRPC output (for Falcosidekick integration) ----
+grpc:
+  enabled: true
+  bind_address: "unix:///run/falco/falco.sock"
+  threadiness: 8
+
+grpc_output:
+  enabled: true
+
+# ---- Webserver (healthcheck endpoint) ----
+webserver:
+  enabled: true
+  listen_port: 8765
+  k8s_node_name: ${FALCO_K8S_NODE_NAME}
+  ssl_enabled: false
+
+# ---- Kubernetes metadata enrichment ----
+metadata_download:
+  max_mb: 100
+  chunk_wait_us: 1000
+  watch_freq_sec: 1
+
+# ---- Logging ----
+log_stderr: true
+log_syslog: false
+log_level: info
+
+# Priority threshold — events below this level are suppressed
+priority: debug          # capture everything; filter in downstream pipeline
+
+# ---- Syscall event drops ----
+syscall_event_drops:
+  actions:
+    - log
+    - alert
+  rate: 0.03333
+  max_burst: 10
