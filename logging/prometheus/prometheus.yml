@@ -1,0 +1,67 @@
+# logging/prometheus/prometheus.yml
+# ============================================================
+# Prometheus scrape configuration for the IDS project.
+# ============================================================
+
+global:
+  scrape_interval:     15s
+  evaluation_interval: 15s
+  external_labels:
+    project: ids-system
+    env:     dev
+
+# Alerting rules (loaded from files)
+rule_files:
+  - /etc/prometheus/rules/*.yaml
+
+# Alertmanager
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+
+# ---- Scrape configs ----
+scrape_configs:
+
+  # Prometheus self-monitoring
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  # IDS ML inference service
+  - job_name: ids-ml-service
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["ids-ml-service:8000"]
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: instance
+
+  # IDS Response Engine
+  - job_name: ids-response-engine
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["ids-response-engine:9000"]
+
+  # Falco (via Falcosidekick Prometheus endpoint)
+  - job_name: falcosidekick
+    static_configs:
+      - targets: ["falcosidekick:2801"]
+
+  # Node exporter (host-level metrics)
+  - job_name: node-exporter
+    static_configs:
+      - targets: ["node-exporter:9100"]
+
+  # Kubernetes API server (when running in-cluster)
+  - job_name: kubernetes-apiservers
+    kubernetes_sd_configs:
+      - role: endpoints
+    scheme: https
+    tls_config:
+      ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+    bearer_token_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_namespace, __meta_kubernetes_service_name, __meta_kubernetes_endpoint_port_name]
+        action: keep
+        regex: default;kubernetes;https
