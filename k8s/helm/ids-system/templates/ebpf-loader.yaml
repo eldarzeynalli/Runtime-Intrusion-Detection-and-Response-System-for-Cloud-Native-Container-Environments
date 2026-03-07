@@ -1,0 +1,72 @@
+{{- if .Values.ebpfLoader.enabled }}
+---
+# DaemonSet: runs one eBPF loader pod on every node
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: ids-ebpf-loader
+  namespace: {{ include "ids.namespace" . }}
+  labels:
+    app: ids-ebpf-loader
+    {{- include "ids.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      app: ids-ebpf-loader
+  template:
+    metadata:
+      labels:
+        app: ids-ebpf-loader
+    spec:
+      # eBPF requires host PID namespace for container ID correlation
+      hostPID: true
+      # Access kernel headers mounted from host
+      hostNetwork: false
+      tolerations:
+        # Run on control-plane nodes too
+        - key: node-role.kubernetes.io/control-plane
+          operator: Exists
+          effect: NoSchedule
+      containers:
+        - name: ebpf-loader
+          image: {{ include "ids.imageRef" (dict "Values" .Values "repo" .Values.ebpfLoader.image.repository "tag" .Values.ebpfLoader.image.tag) }}
+          imagePullPolicy: {{ include "ids.imagePullPolicy" . }}
+          args:
+            - --backend=bcc
+            - --output={{ .Values.ebpfLoader.output }}
+            {{- if eq .Values.ebpfLoader.output "kafka" }}
+            - --kafka-servers={{ .Values.ebpfLoader.kafkaServers }}
+            - --kafka-topic={{ .Values.ebpfLoader.kafkaTopic }}
+            {{- end }}
+          securityContext:
+            {{- toYaml .Values.ebpfLoader.securityContext | nindent 12 }}
+          resources:
+            {{- toYaml .Values.ebpfLoader.resources | nindent 12 }}
+          volumeMounts:
+            # Kernel modules and BTF for CO-RE
+            - name: lib-modules
+              mountPath: /lib/modules
+              readOnly: true
+            - name: kernel-debug
+              mountPath: /sys/kernel/debug
+            - name: kernel-tracing
+              mountPath: /sys/kernel/tracing
+            # Container runtime socket for container ID resolution
+            - name: cri-socket
+              mountPath: /run/containerd/containerd.sock
+              readOnly: true
+      volumes:
+        - name: lib-modules
+          hostPath:
+            path: /lib/modules
+        - name: kernel-debug
+          hostPath:
+            path: /sys/kernel/debug
+        - name: kernel-tracing
+          hostPath:
+            path: /sys/kernel/tracing
+        - name: cri-socket
+          hostPath:
+            path: /run/containerd/containerd.sock
+            type: Socket
+{{- end }}

@@ -1,0 +1,133 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ids-response-engine
+  namespace: ids-system
+  labels:
+    app: ids-response-engine
+    component: response
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ids-response-engine
+  template:
+    metadata:
+      labels:
+        app: ids-response-engine
+        component: response
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9000"
+        prometheus.io/path: "/metrics"
+    spec:
+      serviceAccountName: ids-response-engine
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+      containers:
+        - name: response-engine
+          image: ids-response-engine:dev
+          imagePullPolicy: IfNotPresent
+          args:
+            - --listen=:9000
+            - --config=/etc/ids/policy.yaml
+          ports:
+            - containerPort: 9000
+              name: http
+          env:
+            - name: DRY_RUN
+              value: "false"
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          volumeMounts:
+            - name: policy-config
+              mountPath: /etc/ids
+              readOnly: true
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 9000
+            initialDelaySeconds: 5
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: 9000
+            initialDelaySeconds: 3
+            periodSeconds: 10
+      volumes:
+        - name: policy-config
+          configMap:
+            name: ids-response-policy
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ids-response-engine
+  namespace: ids-system
+  labels:
+    app: ids-response-engine
+spec:
+  selector:
+    app: ids-response-engine
+  ports:
+    - name: http
+      port: 9000
+      targetPort: 9000
+  type: ClusterIP
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ids-response-policy
+  namespace: ids-system
+data:
+  policy.yaml: |
+    rules:
+      # Falco EMERGENCY → kill immediately
+      - priority: EMERGENCY
+        action: KILL
+        reason: "Emergency-priority Falco alert — kill pod immediately"
+
+      # Falco CRITICAL → isolate (deny-all NetworkPolicy)
+      - priority: CRITICAL
+        action: ISOLATE
+        reason: "Critical-priority Falco alert — isolate pod network"
+
+      # Falco ALERT → isolate
+      - priority: ALERT
+        action: ISOLATE
+        reason: "Alert-priority Falco alert — isolate pod network"
+
+      # ML: high-confidence malicious → kill
+      - ml_label: malicious
+        ml_min_conf: 0.85
+        action: KILL
+        reason: "ML classifier: malicious with high confidence (>85%)"
+
+      # ML: lower-confidence malicious → isolate
+      - ml_label: malicious
+        ml_min_conf: 0.60
+        action: ISOLATE
+        reason: "ML classifier: likely malicious — isolating for investigation"
+
+      # ML: suspicious → log only
+      - ml_label: suspicious
+        ml_min_conf: 0.70
+        action: LOG
+        reason: "ML classifier: suspicious activity — logged for review"
+
+      # Specific rules for U2R (user-to-root) — highest severity
+      - falco_rule: "Write to /proc"
+        action: KILL
+        reason: "Privilege escalation attempt via /proc — kill immediately"
+
+      - falco_rule: "Ptrace"
+        action: KILL
+        reason: "Ptrace in container — potential privilege escalation"

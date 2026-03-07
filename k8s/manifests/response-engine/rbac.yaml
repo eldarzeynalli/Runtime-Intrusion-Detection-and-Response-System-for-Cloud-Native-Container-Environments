@@ -1,0 +1,54 @@
+---
+# ServiceAccount for the response engine
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ids-response-engine
+  namespace: ids-system
+  labels:
+    app: ids-response-engine
+---
+# ClusterRole: permissions needed to execute response actions
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: ids-response-engine
+  labels:
+    app: ids-response-engine
+rules:
+  # Read pods and nodes (for alert context enrichment)
+  - apiGroups: [""]
+    resources: ["pods", "nodes"]
+    verbs: ["get", "list", "watch"]
+  # Delete pods (KILL action)
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["delete"]
+  # Cordon nodes (CORDON action) — update node spec
+  - apiGroups: [""]
+    resources: ["nodes"]
+    verbs: ["update", "patch"]
+  # Create NetworkPolicies (ISOLATE action)
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["networkpolicies"]
+    verbs: ["create", "get", "list", "delete"]
+  # Events for audit logging
+  - apiGroups: [""]
+    resources: ["events"]
+    verbs: ["create", "patch"]
+---
+# Bind the ClusterRole to the ServiceAccount
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: ids-response-engine
+  labels:
+    app: ids-response-engine
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: ids-response-engine
+subjects:
+  - kind: ServiceAccount
+    name: ids-response-engine
+    namespace: ids-system

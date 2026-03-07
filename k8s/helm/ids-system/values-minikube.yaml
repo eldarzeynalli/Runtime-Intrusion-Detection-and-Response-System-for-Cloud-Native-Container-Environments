@@ -1,0 +1,36 @@
+# values-minikube.yaml
+# Overrides for local minikube deployment (thesis demo)
+# Usage: helm install ids-system ./k8s/helm/ids-system -f k8s/helm/ids-system/values-minikube.yaml
+
+global:
+  namespace: ids-system
+  imageRegistry: ""
+  imagePullPolicy: Never   # images loaded directly into minikube, never pull
+
+mlService:
+  enabled: true
+  image:
+    repository: ids-ml
+    tag: latest
+  modelVolume:
+    type: none   # model is baked into the image — no external volume needed
+
+responseEngine:
+  enabled: true
+  image:
+    repository: ids-response-engine
+    tag: latest
+  dryRun: true   # log K8s actions without executing — safe for demo
+
+# Disable components not yet available in minikube
+falco:
+  enabled: false
+
+ebpfLoader:
+  enabled: false
+
+prometheus:
+  enabled: false
+
+grafana:
+  enabled: false

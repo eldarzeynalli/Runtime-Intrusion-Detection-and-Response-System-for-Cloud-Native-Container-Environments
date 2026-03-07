@@ -1,0 +1,426 @@
+---
+# ConfigMap: datasource provisioning (Prometheus only for minikube demo)
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-datasources
+  namespace: ids-system
+data:
+  datasources.yaml: |
+    apiVersion: 1
+    datasources:
+      - name: Prometheus
+        type: prometheus
+        uid: prometheus
+        access: proxy
+        url: http://prometheus:9090
+        isDefault: true
+        jsonData:
+          httpMethod: POST
+          timeInterval: 15s
+---
+# ConfigMap: dashboard provider (tells Grafana where to find dashboards)
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboard-provider
+  namespace: ids-system
+data:
+  dashboards.yaml: |
+    apiVersion: 1
+    providers:
+      - name: IDS Dashboards
+        type: file
+        disableDeletion: false
+        updateIntervalSeconds: 30
+        allowUiUpdates: true
+        options:
+          path: /var/lib/grafana/dashboards
+---
+# ConfigMap: IDS Overview dashboard JSON
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboards
+  namespace: ids-system
+data:
+  ids-overview.json: |
+    {
+      "__inputs": [],
+      "__requires": [],
+      "annotations": { "list": [] },
+      "description": "IDS Runtime Intrusion Detection System — Overview Dashboard",
+      "editable": true,
+      "fiscalYearStartMonth": 0,
+      "graphTooltip": 1,
+      "id": null,
+      "links": [],
+      "panels": [
+        {
+          "collapsed": false,
+          "gridPos": { "h": 1, "w": 24, "x": 0, "y": 0 },
+          "id": 100,
+          "title": "Alert Overview",
+          "type": "row"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "fieldConfig": { "defaults": { "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 5 }, { "color": "red", "value": 20 }] }, "unit": "short" } },
+          "gridPos": { "h": 4, "w": 4, "x": 0, "y": 1 },
+          "id": 1,
+          "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background" },
+          "title": "Total Alerts (All Sources)",
+          "type": "stat",
+          "targets": [{ "datasource": { "type": "prometheus", "uid": "prometheus" }, "expr": "ids_alerts_total{source=\"all\"}", "legendFormat": "Total" }]
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "fieldConfig": { "defaults": { "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "orange", "value": 3 }, { "color": "red", "value": 10 }] }, "unit": "short" } },
+          "gridPos": { "h": 4, "w": 4, "x": 4, "y": 1 },
+          "id": 2,
+          "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background" },
+          "title": "Falco Alerts",
+          "type": "stat",
+          "targets": [{ "datasource": { "type": "prometheus", "uid": "prometheus" }, "expr": "ids_alerts_total{source=\"falco\"}", "legendFormat": "Falco" }]
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "fieldConfig": { "defaults": { "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 3 }, { "color": "red", "value": 15 }] }, "unit": "short" } },
+          "gridPos": { "h": 4, "w": 4, "x": 8, "y": 1 },
+          "id": 3,
+          "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background" },
+          "title": "ML Anomalies Detected",
+          "type": "stat",
+          "targets": [{ "datasource": { "type": "prometheus", "uid": "prometheus" }, "expr": "ids_alerts_total{source=\"ml\"}", "legendFormat": "ML" }]
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "fieldConfig": { "defaults": { "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 1 }, { "color": "red", "value": 5 }] }, "unit": "short" } },
+          "gridPos": { "h": 4, "w": 4, "x": 12, "y": 1 },
+          "id": 4,
+          "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background" },
+          "title": "Response Actions Taken",
+          "type": "stat",
+          "targets": [{ "datasource": { "type": "prometheus", "uid": "prometheus" }, "expr": "ids_actions_total", "legendFormat": "Actions" }]
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "fieldConfig": { "defaults": { "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "red", "value": 1 }] }, "unit": "short" } },
+          "gridPos": { "h": 4, "w": 4, "x": 16, "y": 1 },
+          "id": 5,
+          "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background" },
+          "title": "Engine Errors",
+          "type": "stat",
+          "targets": [{ "datasource": { "type": "prometheus", "uid": "prometheus" }, "expr": "ids_errors_total", "legendFormat": "Errors" }]
+        },
+        {
+          "collapsed": false,
+          "gridPos": { "h": 1, "w": 24, "x": 0, "y": 5 },
+          "id": 101,
+          "title": "Alert Rate Over Time",
+          "type": "row"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "fieldConfig": { "defaults": { "color": { "mode": "palette-classic" }, "custom": { "lineWidth": 2 }, "unit": "reqps" }, "overrides": [{ "matcher": { "id": "byName", "options": "Falco" }, "properties": [{ "id": "color", "value": { "fixedColor": "orange" } }] }, { "matcher": { "id": "byName", "options": "ML" }, "properties": [{ "id": "color", "value": { "fixedColor": "red" } }] }] },
+          "gridPos": { "h": 8, "w": 24, "x": 0, "y": 6 },
+          "id": 6,
+          "options": { "tooltip": { "mode": "multi" } },
+          "title": "Alert Rate (per second)",
+          "type": "timeseries",
+          "targets": [
+            { "datasource": { "type": "prometheus", "uid": "prometheus" }, "expr": "rate(ids_alerts_total{source=\"falco\"}[2m])", "legendFormat": "Falco" },
+            { "datasource": { "type": "prometheus", "uid": "prometheus" }, "expr": "rate(ids_alerts_total{source=\"ml\"}[2m])", "legendFormat": "ML" }
+          ]
+        },
+        {
+          "collapsed": false,
+          "gridPos": { "h": 1, "w": 24, "x": 0, "y": 14 },
+          "id": 102,
+          "title": "Service Health",
+          "type": "row"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "fieldConfig": { "defaults": { "color": { "mode": "thresholds" }, "mappings": [{ "options": { "0": { "text": "DOWN", "color": "red" }, "1": { "text": "UP", "color": "green" } }, "type": "value" }], "thresholds": { "mode": "absolute", "steps": [{ "color": "red" }, { "color": "green", "value": 1 }] } } },
+          "gridPos": { "h": 4, "w": 8, "x": 0, "y": 15 },
+          "id": 7,
+          "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background", "textMode": "auto" },
+          "title": "ML Service Status",
+          "type": "stat",
+          "targets": [{ "datasource": { "type": "prometheus", "uid": "prometheus" }, "expr": "up{job=\"ids-ml-service\"}", "legendFormat": "ML Service" }]
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "fieldConfig": { "defaults": { "color": { "mode": "thresholds" }, "mappings": [{ "options": { "0": { "text": "DOWN", "color": "red" }, "1": { "text": "UP", "color": "green" } }, "type": "value" }], "thresholds": { "mode": "absolute", "steps": [{ "color": "red" }, { "color": "green", "value": 1 }] } } },
+          "gridPos": { "h": 4, "w": 8, "x": 8, "y": 15 },
+          "id": 8,
+          "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background", "textMode": "auto" },
+          "title": "Response Engine Status",
+          "type": "stat",
+          "targets": [{ "datasource": { "type": "prometheus", "uid": "prometheus" }, "expr": "up{job=\"ids-response-engine\"}", "legendFormat": "Response Engine" }]
+        }
+      ],
+      "refresh": "10s",
+      "schemaVersion": 38,
+      "tags": ["ids", "security", "intrusion-detection"],
+      "time": { "from": "now-1h", "to": "now" },
+      "title": "IDS Overview",
+      "uid": "ids-overview",
+      "version": 1
+    }
+---
+# ConfigMap: Grafana unified alerting rules
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-alerting-rules
+  namespace: ids-system
+data:
+  rules.yaml: |
+    apiVersion: 1
+
+    groups:
+      # -----------------------------------------------------------------------
+      # Group 1: Service Health — fires if a core IDS service goes down
+      # -----------------------------------------------------------------------
+      - orgId: 1
+        name: IDS Service Health
+        folder: IDS-Alerts
+        interval: 1m
+        rules:
+
+          - uid: ids-alert-ml-down
+            title: "[IDS] ML Service Down"
+            condition: B
+            data:
+              - refId: A
+                relativeTimeRange: { from: 300, to: 0 }
+                datasourceUid: prometheus
+                model:
+                  expr: 'up{job="ids-ml-service"}'
+                  refId: A
+                  instant: true
+              - refId: B
+                datasourceUid: __expr__
+                model:
+                  refId: B
+                  type: threshold
+                  datasource: { type: __expr__, uid: __expr__ }
+                  conditions:
+                    - type: query
+                      evaluator: { params: [1], type: lt }
+                      operator: { type: and }
+                      query: { params: [A] }
+                      reducer: { type: last }
+            for: 1m
+            labels: { severity: critical, component: ml-service }
+            annotations:
+              summary: "ML inference service is not reachable"
+              description: "ids-ml-service has been DOWN for >1 min. Classification is unavailable."
+
+          - uid: ids-alert-engine-down
+            title: "[IDS] Response Engine Down"
+            condition: B
+            data:
+              - refId: A
+                relativeTimeRange: { from: 300, to: 0 }
+                datasourceUid: prometheus
+                model:
+                  expr: 'up{job="ids-response-engine"}'
+                  refId: A
+                  instant: true
+              - refId: B
+                datasourceUid: __expr__
+                model:
+                  refId: B
+                  type: threshold
+                  datasource: { type: __expr__, uid: __expr__ }
+                  conditions:
+                    - type: query
+                      evaluator: { params: [1], type: lt }
+                      operator: { type: and }
+                      query: { params: [A] }
+                      reducer: { type: last }
+            for: 1m
+            labels: { severity: critical, component: response-engine }
+            annotations:
+              summary: "Response engine is not reachable"
+              description: "ids-response-engine has been DOWN for >1 min. Automated response is unavailable."
+
+          - uid: ids-alert-engine-errors
+            title: "[IDS] Response Engine Processing Errors"
+            condition: B
+            data:
+              - refId: A
+                relativeTimeRange: { from: 300, to: 0 }
+                datasourceUid: prometheus
+                model:
+                  expr: 'ids_errors_total'
+                  refId: A
+                  instant: true
+              - refId: B
+                datasourceUid: __expr__
+                model:
+                  refId: B
+                  type: threshold
+                  datasource: { type: __expr__, uid: __expr__ }
+                  conditions:
+                    - type: query
+                      evaluator: { params: [0], type: gt }
+                      operator: { type: and }
+                      query: { params: [A] }
+                      reducer: { type: last }
+            for: 0s
+            labels: { severity: warning, component: response-engine }
+            annotations:
+              summary: "Response engine has processing errors"
+              description: "The IDS response engine reported errors. Check engine logs immediately."
+
+      # -----------------------------------------------------------------------
+      # Group 2: Threat Detection — fires when attack patterns emerge
+      # -----------------------------------------------------------------------
+      - orgId: 1
+        name: IDS Threat Detection
+        folder: IDS-Alerts
+        interval: 1m
+        rules:
+
+          - uid: ids-alert-sustained-rate
+            title: "[IDS] Sustained High Alert Rate"
+            condition: B
+            data:
+              - refId: A
+                relativeTimeRange: { from: 600, to: 0 }
+                datasourceUid: prometheus
+                model:
+                  expr: 'rate(ids_alerts_total{source="all"}[5m])'
+                  refId: A
+                  instant: true
+              - refId: B
+                datasourceUid: __expr__
+                model:
+                  refId: B
+                  type: threshold
+                  datasource: { type: __expr__, uid: __expr__ }
+                  conditions:
+                    - type: query
+                      evaluator: { params: [0.05], type: gt }
+                      operator: { type: and }
+                      query: { params: [A] }
+                      reducer: { type: last }
+            for: 2m
+            labels: { severity: critical, component: ids }
+            annotations:
+              summary: "Sustained attack rate detected (>3 alerts/min)"
+              description: "IDS alert rate has exceeded 0.05/s over a 5-min window for 2+ minutes. Active attack likely in progress."
+
+          - uid: ids-alert-ml-spike
+            title: "[IDS] ML Anomaly Spike"
+            condition: B
+            data:
+              - refId: A
+                relativeTimeRange: { from: 600, to: 0 }
+                datasourceUid: prometheus
+                model:
+                  expr: 'increase(ids_alerts_total{source="ml"}[5m])'
+                  refId: A
+                  instant: true
+              - refId: B
+                datasourceUid: __expr__
+                model:
+                  refId: B
+                  type: threshold
+                  datasource: { type: __expr__, uid: __expr__ }
+                  conditions:
+                    - type: query
+                      evaluator: { params: [5], type: gt }
+                      operator: { type: and }
+                      query: { params: [A] }
+                      reducer: { type: last }
+            for: 0s
+            labels: { severity: warning, component: ml-service }
+            annotations:
+              summary: "ML anomaly spike: >5 anomalies in 5 min"
+              description: "The ML classifier has flagged more than 5 anomalous flows in the last 5 minutes."
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: grafana
+  namespace: ids-system
+  labels:
+    app: grafana
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: grafana
+  template:
+    metadata:
+      labels:
+        app: grafana
+    spec:
+      securityContext:
+        fsGroup: 472
+      containers:
+        - name: grafana
+          image: grafana/grafana:10.4.0
+          ports:
+            - containerPort: 3000
+          env:
+            - name: GF_SECURITY_ADMIN_PASSWORD
+              value: "ids-admin"
+            - name: GF_USERS_ALLOW_SIGN_UP
+              value: "false"
+            - name: GF_AUTH_ANONYMOUS_ENABLED
+              value: "true"
+            - name: GF_AUTH_ANONYMOUS_ORG_ROLE
+              value: "Viewer"
+            - name: GF_UNIFIED_ALERTING_ENABLED
+              value: "true"
+            - name: GF_ALERTING_ENABLED
+              value: "false"
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          volumeMounts:
+            - name: datasources
+              mountPath: /etc/grafana/provisioning/datasources
+            - name: dashboard-provider
+              mountPath: /etc/grafana/provisioning/dashboards
+            - name: dashboards
+              mountPath: /var/lib/grafana/dashboards
+            - name: alerting-rules
+              mountPath: /etc/grafana/provisioning/alerting
+      volumes:
+        - name: datasources
+          configMap:
+            name: grafana-datasources
+        - name: dashboard-provider
+          configMap:
+            name: grafana-dashboard-provider
+        - name: dashboards
+          configMap:
+            name: grafana-dashboards
+        - name: alerting-rules
+          configMap:
+            name: grafana-alerting-rules
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: grafana
+  namespace: ids-system
+spec:
+  selector:
+    app: grafana
+  ports:
+    - port: 3000
+      targetPort: 3000
+  type: ClusterIP

@@ -1,0 +1,248 @@
+# docker-compose.yml
+# ============================================================
+# IDS System — Local Development Environment
+#
+# Services:
+#   ids-ml-service      FastAPI inference + Prometheus metrics
+#   mlflow-ui           MLflow experiment tracking
+#   elasticsearch       Log storage
+#   logstash            Log ingestion pipeline
+#   kibana              Log dashboards
+#   prometheus          Metrics scraping
+#   grafana             Metrics dashboards
+#   alertmanager        Alert routing
+#   falcosidekick       Falco alert forwarder (dev stub)
+#
+# Start:  docker-compose up -d
+# Stop:   docker-compose down
+# Logs:   docker-compose logs -f <service>
+# ============================================================
+
+version: "3.9"
+
+# ---------------------------------------------------------------------------
+# Shared network
+# ---------------------------------------------------------------------------
+networks:
+  ids-net:
+    driver: bridge
+
+# ---------------------------------------------------------------------------
+# Named volumes for persistence
+# ---------------------------------------------------------------------------
+volumes:
+  es-data:
+  grafana-data:
+  prometheus-data:
+  mlflow-data:
+
+# ---------------------------------------------------------------------------
+# Services
+# ---------------------------------------------------------------------------
+services:
+
+  # --------------------------------------------------------------------------
+  # ML Inference API
+  # --------------------------------------------------------------------------
+  ids-ml-service:
+    build:
+      context: ml/
+      dockerfile: Dockerfile
+    image: ids-ml-service:dev
+    container_name: ids-ml-service
+    environment:
+      MODEL_PATH:  /app/models/fine_tuned
+      DEVICE:      cpu
+      PORT:        "8000"
+      MAX_BATCH:   "64"
+    volumes:
+      - ./ml/models:/app/models:ro
+      - ./ml/inference:/app/ml/inference:ro
+      - ./ml/training:/app/ml/training:ro
+    ports:
+      - "8000:8000"
+    networks: [ids-net]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  # --------------------------------------------------------------------------
+  # MLflow tracking UI
+  # --------------------------------------------------------------------------
+  mlflow-ui:
+    image: python:3.10-slim
+    container_name: mlflow-ui
+    command: >
+      bash -c "pip install mlflow==2.12.2 -q &&
+               mlflow ui --host 0.0.0.0 --port 5000
+                         --backend-store-uri /mlruns"
+    volumes:
+      - mlflow-data:/mlruns
+      - ./ml/mlruns:/mlruns
+    ports:
+      - "5000:5000"
+    networks: [ids-net]
+    restart: unless-stopped
+
+  # --------------------------------------------------------------------------
+  # Elasticsearch
+  # --------------------------------------------------------------------------
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.13.0
+    container_name: elasticsearch
+    environment:
+      discovery.type:              single-node
+      xpack.security.enabled:      "false"
+      ES_JAVA_OPTS:                "-Xms1g -Xmx1g"
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+    volumes:
+      - es-data:/usr/share/elasticsearch/data
+    ports:
+      - "9200:9200"
+    networks: [ids-net]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:9200/_cluster/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+    restart: unless-stopped
+
+  # --------------------------------------------------------------------------
+  # Logstash
+  # --------------------------------------------------------------------------
+  logstash:
+    image: docker.elastic.co/logstash/logstash:8.13.0
+    container_name: logstash
+    volumes:
+      - ./logging/logstash/pipeline:/usr/share/logstash/pipeline:ro
+    environment:
+      LS_JAVA_OPTS: "-Xmx512m -Xms512m"
+    ports:
+      - "5044:5044"   # Beats input
+      - "5001:5001"   # TCP input (Falco JSON)
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    networks: [ids-net]
+    restart: unless-stopped
+
+  # --------------------------------------------------------------------------
+  # Kibana
+  # --------------------------------------------------------------------------
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.13.0
+    container_name: kibana
+    environment:
+      ELASTICSEARCH_HOSTS: '["http://elasticsearch:9200"]'
+    ports:
+      - "5601:5601"
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    networks: [ids-net]
+    restart: unless-stopped
+
+  # --------------------------------------------------------------------------
+  # Prometheus
+  # --------------------------------------------------------------------------
+  prometheus:
+    image: prom/prometheus:v2.51.2
+    container_name: prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=30d"
+      - "--web.enable-lifecycle"
+    volumes:
+      - ./logging/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "9090:9090"
+    networks: [ids-net]
+    restart: unless-stopped
+
+  # --------------------------------------------------------------------------
+  # Grafana
+  # --------------------------------------------------------------------------
+  grafana:
+    image: grafana/grafana:10.4.2
+    container_name: grafana
+    environment:
+      GF_SECURITY_ADMIN_USER:     admin
+      GF_SECURITY_ADMIN_PASSWORD: ids-dev-password
+      GF_PATHS_PROVISIONING:      /etc/grafana/provisioning
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./logging/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./logging/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "3000:3000"
+    depends_on: [prometheus]
+    networks: [ids-net]
+    restart: unless-stopped
+
+  # --------------------------------------------------------------------------
+  # Alertmanager
+  # --------------------------------------------------------------------------
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    container_name: alertmanager
+    ports:
+      - "9093:9093"
+    networks: [ids-net]
+    restart: unless-stopped
+
+  # --------------------------------------------------------------------------
+  # Falcosidekick  (receives Falco alerts, routes to ES + response engine)
+  # --------------------------------------------------------------------------
+  falcosidekick:
+    image: falcosecurity/falcosidekick:2.29.0
+    container_name: falcosidekick
+    environment:
+      ELASTICSEARCH_HOSTPORT:    http://elasticsearch:9200
+      ELASTICSEARCH_INDEX:       falco-alerts
+      ELASTICSEARCH_TYPE:        _doc
+      WEBHOOK_ADDRESS:           http://ids-response-engine-stub:9000/webhook/falco
+      DEBUG:                     "true"
+    ports:
+      - "2801:2801"
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    networks: [ids-net]
+    restart: unless-stopped
+
+  # --------------------------------------------------------------------------
+  # Response Engine stub  (replaces the Go binary in dev mode)
+  # Logs all incoming webhooks without taking K8s actions.
+  # --------------------------------------------------------------------------
+  ids-response-engine-stub:
+    image: python:3.10-slim
+    container_name: ids-response-engine-stub
+    command: >
+      python3 -c "
+      from http.server import HTTPServer, BaseHTTPRequestHandler
+      import json, sys, datetime
+
+      class H(BaseHTTPRequestHandler):
+          def do_POST(self):
+              n = int(self.headers.get('Content-Length', 0))
+              body = self.rfile.read(n)
+              ts = datetime.datetime.utcnow().isoformat()
+              print(f'[{ts}] ALERT: {body.decode()}', flush=True)
+              self.send_response(200)
+              self.end_headers()
+          def log_message(self, *a): pass
+
+      HTTPServer(('0.0.0.0', 9000), H).serve_forever()
+      "
+    ports:
+      - "9001:9000"
+    networks: [ids-net]
+    restart: unless-stopped

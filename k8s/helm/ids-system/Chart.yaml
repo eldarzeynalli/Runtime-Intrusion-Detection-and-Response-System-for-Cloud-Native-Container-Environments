@@ -1,0 +1,22 @@
+apiVersion: v2
+name: ids-system
+description: >
+  Helm chart for the IDS Runtime Intrusion Detection and Response System.
+  Deploys: Falco (with custom rules), ML inference service, response engine,
+  Prometheus, Grafana, and ELK stack.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+keywords:
+  - security
+  - intrusion-detection
+  - ebpf
+  - falco
+  - kubernetes
+maintainers:
+  - name: Thesis Author
+dependencies:
+  - name: falco
+    version: "4.3.0"
+    repository: https://falcosecurity.github.io/charts
+    condition: falco.enabled

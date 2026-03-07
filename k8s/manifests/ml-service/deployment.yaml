@@ -1,0 +1,76 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ids-ml-service
+  namespace: ids-system
+  labels:
+    app: ids-ml-service
+    component: ml-inference
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ids-ml-service
+  template:
+    metadata:
+      labels:
+        app: ids-ml-service
+        component: ml-inference
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8000"
+        prometheus.io/path: "/metrics"
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+      containers:
+        - name: ml-service
+          image: ids-ml:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+              name: http
+          env:
+            - name: MODEL_PATH
+              value: /app/models/fine_tuned
+            - name: DEVICE
+              value: cpu
+            - name: MAX_BATCH
+              value: "64"
+          resources:
+            requests:
+              cpu: 500m
+              memory: 1Gi
+            limits:
+              cpu: 2000m
+              memory: 4Gi
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 10
+      restartPolicy: Always
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ids-ml-service
+  namespace: ids-system
+  labels:
+    app: ids-ml-service
+spec:
+  selector:
+    app: ids-ml-service
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000
+  type: ClusterIP

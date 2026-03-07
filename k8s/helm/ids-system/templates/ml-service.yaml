@@ -1,0 +1,87 @@
+{{- if .Values.mlService.enabled }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ids-ml-service
+  namespace: {{ include "ids.namespace" . }}
+  labels:
+    app: ids-ml-service
+    {{- include "ids.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.mlService.replicaCount }}
+  selector:
+    matchLabels:
+      app: ids-ml-service
+  template:
+    metadata:
+      labels:
+        app: ids-ml-service
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: {{ .Values.mlService.port | quote }}
+        prometheus.io/path: "/metrics"
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+      containers:
+        - name: ml-service
+          image: {{ include "ids.imageRef" (dict "Values" .Values "repo" .Values.mlService.image.repository "tag" .Values.mlService.image.tag) }}
+          imagePullPolicy: {{ include "ids.imagePullPolicy" . }}
+          ports:
+            - containerPort: {{ .Values.mlService.port }}
+              name: http
+          env:
+            {{- range $k, $v := .Values.mlService.env }}
+            - name: {{ $k }}
+              value: {{ $v | quote }}
+            {{- end }}
+          resources:
+            {{- toYaml .Values.mlService.resources | nindent 12 }}
+          {{- if ne .Values.mlService.modelVolume.type "none" }}
+          volumeMounts:
+            - name: model-store
+              mountPath: /app/models
+              readOnly: true
+          {{- end }}
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: {{ .Values.mlService.port }}
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: {{ .Values.mlService.port }}
+            initialDelaySeconds: 10
+            periodSeconds: 10
+      {{- if ne .Values.mlService.modelVolume.type "none" }}
+      volumes:
+        - name: model-store
+          {{- if eq .Values.mlService.modelVolume.type "emptyDir" }}
+          emptyDir: {}
+          {{- else if eq .Values.mlService.modelVolume.type "persistentVolumeClaim" }}
+          persistentVolumeClaim:
+            claimName: ids-model-store
+          {{- end }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ids-ml-service
+  namespace: {{ include "ids.namespace" . }}
+  labels:
+    app: ids-ml-service
+    {{- include "ids.labels" . | nindent 4 }}
+spec:
+  selector:
+    app: ids-ml-service
+  ports:
+    - name: http
+      port: {{ .Values.mlService.port }}
+      targetPort: {{ .Values.mlService.port }}
+  type: ClusterIP
+{{- end }}

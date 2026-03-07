@@ -1,0 +1,189 @@
+---
+# Falco custom rules ConfigMap
+# In production, deploy Falco via Helm (falcosecurity/falco chart)
+# and reference this ConfigMap for custom rules.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: falco-custom-rules
+  namespace: ids-system
+  labels:
+    app: falco
+data:
+  custom_rules.yaml: |
+    # IDS Custom Falco Rules
+    # Mapped to MITRE ATT&CK for Cloud and Container attack patterns.
+    # Severity: EMERGENCY > CRITICAL > ALERT > ERROR > WARNING > NOTICE > DEBUG
+
+    # -----------------------------------------------------------------------
+    # T1059.004 — Command and Scripting Interpreter: Unix Shell
+    # -----------------------------------------------------------------------
+    - rule: Shell Spawned in Container
+      desc: >
+        A shell (bash/sh/zsh/dash) was spawned inside a container.
+        Legitimate apps rarely need interactive shells — this often indicates
+        a compromised container or a developer directly exec-ing in.
+      condition: >
+        spawned_process
+        and container
+        and shell_procs
+        and not user_known_shell_spawn_binaries
+        and not proc.pname in (shell_binaries)
+      output: >
+        Shell spawned in container
+        (user=%user.name container=%container.name image=%container.image.repository
+         shell=%proc.name parent=%proc.pname cmdline=%proc.cmdline)
+      priority: WARNING
+      tags: [container, shell, T1059.004, mitre_execution]
+
+    # -----------------------------------------------------------------------
+    # T1046 — Network Service Discovery (privileged scanner in container)
+    # -----------------------------------------------------------------------
+    - rule: Privileged Container Running Network Scanner
+      desc: >
+        A privileged container is executing a network scanning tool (nmap, masscan, zmap).
+        Highly anomalous — no production workload should scan the network from inside a container.
+      condition: >
+        spawned_process
+        and container
+        and proc.name in (network_tool_binaries)
+        and container.privileged=true
+      output: >
+        Network scanner executed in privileged container
+        (user=%user.name container=%container.name image=%container.image.repository
+         tool=%proc.name cmdline=%proc.cmdline)
+      priority: CRITICAL
+      tags: [container, network, T1046, mitre_discovery]
+
+    # -----------------------------------------------------------------------
+    # T1552.004 — Unsecured Credentials: Private Keys
+    # -----------------------------------------------------------------------
+    - rule: Read Sensitive File Untrusted
+      desc: >
+        An untrusted process read a sensitive file (SSH keys, /etc/shadow, TLS certs).
+        May indicate credential harvesting.
+      condition: >
+        open_read
+        and container
+        and sensitive_files
+        and not proc.name in (userspace_known_sensitivefiles_binaries)
+        and not user_known_read_sensitive_files_activities
+      output: >
+        Sensitive file read by untrusted process
+        (user=%user.name file=%fd.name container=%container.name
+         image=%container.image.repository proc=%proc.name parent=%proc.pname)
+      priority: CRITICAL
+      tags: [container, credentials, T1552.004, mitre_credential_access]
+
+    # -----------------------------------------------------------------------
+    # T1611 — Escape to Host (via /proc/1/mem)
+    # -----------------------------------------------------------------------
+    - rule: Write to /proc/1/mem
+      desc: >
+        A process attempted to write to /proc/1/mem — the host init process's
+        virtual memory space. This is a classic container escape technique.
+      condition: >
+        open_write
+        and container
+        and fd.name startswith "/proc/1/"
+      output: >
+        CONTAINER ESCAPE ATTEMPT: write to /proc/1/mem
+        (user=%user.name container=%container.name image=%container.image.repository
+         file=%fd.name proc=%proc.name cmdline=%proc.cmdline)
+      priority: EMERGENCY
+      tags: [container, escape, T1611, mitre_privilege_escalation]
+
+    # -----------------------------------------------------------------------
+    # T1071 — Application Layer Protocol (unexpected outbound connections)
+    # -----------------------------------------------------------------------
+    - rule: Unexpected Outbound Connection on Sensitive Port
+      desc: >
+        A container is making an outbound connection to a port commonly used by
+        C2 frameworks or exfiltration (IRC 6667, Meterpreter 4444, etc.).
+      condition: >
+        outbound
+        and container
+        and fd.sport in (4444, 4445, 5555, 6666, 6667, 1337, 31337)
+      output: >
+        Unexpected outbound connection to suspicious port
+        (user=%user.name container=%container.name image=%container.image.repository
+         sport=%fd.sport sip=%fd.sip dip=%fd.dip)
+      priority: WARNING
+      tags: [container, network, T1071, mitre_command_and_control]
+
+    # -----------------------------------------------------------------------
+    # T1496 — Resource Hijacking (crypto mining)
+    # -----------------------------------------------------------------------
+    - rule: Crypto Mining Process Detected
+      desc: >
+        A known crypto mining binary (xmrig, minerd, etc.) or mining-related
+        argument was detected inside a container.
+      condition: >
+        spawned_process
+        and container
+        and (proc.name in (crypto_mining_binaries) or
+             proc.cmdline contains "stratum+tcp" or
+             proc.cmdline contains "xmrig" or
+             proc.cmdline contains "minerd")
+      output: >
+        Crypto mining activity detected in container
+        (user=%user.name container=%container.name image=%container.image.repository
+         proc=%proc.name cmdline=%proc.cmdline)
+      priority: ALERT
+      tags: [container, crypto, T1496, mitre_impact]
+
+    # -----------------------------------------------------------------------
+    # T1072 — Software Deployment Tools (package manager in prod)
+    # -----------------------------------------------------------------------
+    - rule: Package Manager Executed in Container
+      desc: >
+        apt, yum, dnf, apk, or pip executed inside a running container.
+        Production containers should be immutable — package manager use may
+        indicate an attacker installing tools post-exploitation.
+      condition: >
+        spawned_process
+        and container
+        and proc.name in (package_mgmt_binaries)
+        and not container.image.repository in (trusted_images)
+      output: >
+        Package manager executed in container (possible tool install by attacker)
+        (user=%user.name container=%container.name image=%container.image.repository
+         pkg_mgr=%proc.name cmdline=%proc.cmdline)
+      priority: ERROR
+      tags: [container, package, T1072, mitre_lateral_movement]
+
+    # -----------------------------------------------------------------------
+    # T1055 — Process Injection (ptrace in container)
+    # -----------------------------------------------------------------------
+    - rule: Ptrace Syscall in Container
+      desc: >
+        ptrace() system call detected inside a container. ptrace can be used for
+        process injection, memory scraping, and privilege escalation.
+      condition: >
+        syscall.type=ptrace
+        and container
+        and not proc.name in (debugger_binaries)
+      output: >
+        ptrace() used in container — possible process injection
+        (user=%user.name container=%container.name image=%container.image.repository
+         proc=%proc.name target=%ptrace.request)
+      priority: CRITICAL
+      tags: [container, injection, T1055, mitre_privilege_escalation]
+
+    # -----------------------------------------------------------------------
+    # Macros / lists used above (extend built-in Falco macros)
+    # -----------------------------------------------------------------------
+    - list: crypto_mining_binaries
+      items: [xmrig, minerd, cpuminer, bfgminer, cgminer, ethminer, nbminer]
+
+    - list: network_tool_binaries
+      items: [nmap, masscan, zmap, hping3, tcpdump, tshark, wireshark]
+
+    - list: trusted_images
+      items: []  # Add image repositories exempt from package manager rule
+
+    - list: debugger_binaries
+      items: [gdb, lldb, strace]
+
+    - macro: shell_procs
+      condition: proc.name in (bash, sh, zsh, dash, csh, tcsh, fish)

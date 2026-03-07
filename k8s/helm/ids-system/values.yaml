@@ -1,0 +1,126 @@
+# k8s/helm/ids-system/values.yaml
+# ============================================================
+# Default values for the IDS Helm chart.
+# Override with: helm install ids-system . -f my-values.yaml
+# ============================================================
+
+global:
+  namespace: ids-system
+  imageRegistry: ""   # set to your registry, e.g. "my-registry.io"
+  imagePullPolicy: IfNotPresent
+
+# ---------------------------------------------------------------------------
+# Falco (sub-chart)
+# ---------------------------------------------------------------------------
+falco:
+  enabled: true
+  driver:
+    kind: ebpf
+  customRules:
+    custom_rules.yaml: |
+      # Mounted from falco/rules/custom_rules.yaml via ConfigMap
+      # See falco/rules/custom_rules.yaml for full rule definitions
+  falcosidekick:
+    enabled: true
+    config:
+      webhook:
+        address: "http://ids-response-engine:9000/webhook/falco"
+      elasticsearch:
+        hostport: "http://elasticsearch:9200"
+        index: "falco-alerts"
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+# ---------------------------------------------------------------------------
+# ML Inference Service
+# ---------------------------------------------------------------------------
+mlService:
+  enabled: true
+  image:
+    repository: ids-ml-service
+    tag: dev
+  replicaCount: 1
+  port: 8000
+  env:
+    MODEL_PATH: /app/models/fine_tuned
+    DEVICE: cpu
+    MAX_BATCH: "64"
+  resources:
+    requests:
+      cpu: 500m
+      memory: 1Gi
+    limits:
+      cpu: 2000m
+      memory: 4Gi
+  modelVolume:
+    # Mount a PVC or hostPath with the fine-tuned model
+    type: emptyDir   # change to persistentVolumeClaim in production
+
+# ---------------------------------------------------------------------------
+# Response Engine
+# ---------------------------------------------------------------------------
+responseEngine:
+  enabled: true
+  image:
+    repository: ids-response-engine
+    tag: dev
+  replicaCount: 1
+  port: 9000
+  dryRun: false      # set true to log actions without executing K8s calls
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+
+# ---------------------------------------------------------------------------
+# eBPF Loader (DaemonSet — one per node)
+# ---------------------------------------------------------------------------
+ebpfLoader:
+  enabled: true
+  image:
+    repository: ids-ebpf-loader
+    tag: dev
+  output: kafka       # stdout | kafka
+  kafkaServers: "kafka:9092"
+  kafkaTopic: "ids.ebpf.events"
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 200m
+      memory: 256Mi
+  # DaemonSet requires privileged access for eBPF
+  securityContext:
+    privileged: true
+    capabilities:
+      add: [BPF, SYS_ADMIN, SYS_RESOURCE]
+
+# ---------------------------------------------------------------------------
+# Monitoring (Prometheus + Grafana)
+# ---------------------------------------------------------------------------
+prometheus:
+  enabled: true
+  retention: 30d
+
+grafana:
+  enabled: true
+  adminPassword: "ids-change-me"
+  dashboards:
+    ids-overview: true
+
+# ---------------------------------------------------------------------------
+# RBAC
+# ---------------------------------------------------------------------------
+rbac:
+  create: true
+  # Response engine needs: get/list/watch pods, delete pods,
+  #                        create networkpolicies, get/update nodes

@@ -1,0 +1,121 @@
+{{- if .Values.responseEngine.enabled }}
+---
+# ServiceAccount
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ids-response-engine
+  namespace: {{ include "ids.namespace" . }}
+  labels:
+    {{- include "ids.labels" . | nindent 4 }}
+---
+# ClusterRole: minimum permissions for response actions
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: ids-response-engine
+  labels:
+    {{- include "ids.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "nodes"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["delete"]
+  - apiGroups: [""]
+    resources: ["nodes"]
+    verbs: ["update", "patch"]
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["networkpolicies"]
+    verbs: ["create", "get", "list", "delete"]
+  - apiGroups: [""]
+    resources: ["events"]
+    verbs: ["create", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: ids-response-engine
+  labels:
+    {{- include "ids.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: ids-response-engine
+subjects:
+  - kind: ServiceAccount
+    name: ids-response-engine
+    namespace: {{ include "ids.namespace" . }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ids-response-engine
+  namespace: {{ include "ids.namespace" . }}
+  labels:
+    app: ids-response-engine
+    {{- include "ids.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.responseEngine.replicaCount }}
+  selector:
+    matchLabels:
+      app: ids-response-engine
+  template:
+    metadata:
+      labels:
+        app: ids-response-engine
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: {{ .Values.responseEngine.port | quote }}
+        prometheus.io/path: "/metrics"
+    spec:
+      serviceAccountName: ids-response-engine
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+      containers:
+        - name: response-engine
+          image: {{ include "ids.imageRef" (dict "Values" .Values "repo" .Values.responseEngine.image.repository "tag" .Values.responseEngine.image.tag) }}
+          imagePullPolicy: {{ include "ids.imagePullPolicy" . }}
+          args:
+            - --listen=:{{ .Values.responseEngine.port }}
+            - --config=/etc/ids/policy.yaml
+            {{- if .Values.responseEngine.dryRun }}
+            - --dry-run
+            {{- end }}
+          ports:
+            - containerPort: {{ .Values.responseEngine.port }}
+              name: http
+          resources:
+            {{- toYaml .Values.responseEngine.resources | nindent 12 }}
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: {{ .Values.responseEngine.port }}
+            initialDelaySeconds: 5
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: {{ .Values.responseEngine.port }}
+            initialDelaySeconds: 3
+            periodSeconds: 10
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ids-response-engine
+  namespace: {{ include "ids.namespace" . }}
+  labels:
+    app: ids-response-engine
+    {{- include "ids.labels" . | nindent 4 }}
+spec:
+  selector:
+    app: ids-response-engine
+  ports:
+    - name: http
+      port: {{ .Values.responseEngine.port }}
+      targetPort: {{ .Values.responseEngine.port }}
+  type: ClusterIP
+{{- end }}
