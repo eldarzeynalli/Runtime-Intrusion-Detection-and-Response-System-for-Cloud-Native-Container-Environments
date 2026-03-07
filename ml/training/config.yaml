@@ -1,0 +1,46 @@
+# ml/training/config.yaml
+# ============================================================
+# Training configuration for the NSL-KDD IDS classifier.
+# Override any DEFAULT_CFG value here.
+# ============================================================
+
+# -- Data --
+raw_data_dir:  "ml/data/raw"
+output_dir:    "ml/models/fine_tuned"
+val_frac:      0.15
+seed:          42
+
+# -- FT-Transformer architecture --
+# Based on Table 1, best config for medium datasets (Gorishniy et al. 2021)
+d_token:      192
+n_blocks:     3
+n_heads:      8
+ffn_factor:   1.333     # d_ffn = d_token * ffn_factor  (=> 256)
+dropout:      0.1
+
+# -- Fine-tuning from pretrained checkpoint --
+# Set to a .pt file path to load pretrained weights.
+# null = train from scratch (recommended first run)
+pretrained_checkpoint: null
+freeze_blocks: 0         # number of Transformer blocks to keep frozen
+
+# -- Training loop --
+epochs:       30
+batch_size:   512
+lr:           0.001
+weight_decay: 0.00001
+patience:     5           # early stopping patience
+
+# -- Imbalance handling --
+use_smote:          true
+use_class_weights:  true
+use_threshold_tune: true
+# Cap the SMOTE target count per minority class.
+# Without this, SMOTE balances all classes to ~57k (majority size),
+# creating 286k total samples — very slow on CPU (~10 min/epoch).
+# 10000 gives ~105k total, ~3x faster per epoch (~3 min/epoch on CPU).
+smote_max_per_class: 10000
+
+# -- MLflow --
+mlflow_uri:  "mlruns"
+experiment:  "ids-nslkdd-classifier"
