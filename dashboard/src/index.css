@@ -1,0 +1,79 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ── Grafana-style colour tokens ─────────────────────────────────── */
+:root {
+  --bg:          #f4f5f5;
+  --bg-panel:    #ffffff;
+  --bg-hover:    #f0f1f1;
+  --border:      #d0d1d3;
+  --text:        #1c1c1e;
+  --text-muted:  #6b7280;
+  --header-bg:   #ffffff;
+  --shadow:      0 1px 4px rgba(0,0,0,.08);
+}
+
+.dark {
+  --bg:          #111217;
+  --bg-panel:    #181b1f;
+  --bg-hover:    #1f2128;
+  --border:      #2c3235;
+  --text:        #d0d0d0;
+  --text-muted:  #8e8e8e;
+  --header-bg:   #0b0c0e;
+  --shadow:      0 1px 4px rgba(0,0,0,.4);
+}
+
+/* ── Base ─────────────────────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  background-color: var(--bg);
+  color: var(--text);
+  transition: background-color .2s, color .2s;
+}
+
+/* Monospace for numbers / code */
+.font-mono { font-family: 'JetBrains Mono', 'Courier New', monospace; }
+
+/* ── Scrollbar ────────────────────────────────────────────────────── */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: var(--bg); }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+/* ── Animated live dot ───────────────────────────────────────────── */
+@keyframes ping {
+  0%   { transform: scale(1);   opacity: 1; }
+  75%  { transform: scale(1.8); opacity: 0; }
+  100% { transform: scale(1.8); opacity: 0; }
+}
+.live-dot::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: currentColor;
+  animation: ping 1.5s cubic-bezier(0,0,.2,1) infinite;
+}
+
+/* ── Skeleton loader ─────────────────────────────────────────────── */
+@keyframes shimmer {
+  from { background-position: -400px 0; }
+  to   { background-position:  400px 0; }
+}
+.skeleton {
+  background: linear-gradient(90deg, var(--border) 25%, var(--bg-hover) 50%, var(--border) 75%);
+  background-size: 800px 100%;
+  animation: shimmer 1.5s infinite linear;
+  border-radius: 4px;
+}
+
+/* ── Table row hover via CSS (avoids inline style flicker) ──────── */
+.alert-row { transition: background-color .1s; }
+.alert-row:hover { background-color: var(--bg-hover); }
+
+/* ── Input placeholder ───────────────────────────────────────────── */
+input::placeholder { color: var(--text-muted); }
+input:focus { outline: none; }

@@ -1,0 +1,278 @@
+"""
+IDS Dashboard API — aggregates Prometheus metrics + Elasticsearch logs
+into simple JSON endpoints for the React frontend.
+
+Endpoints:
+  GET /api/metrics  — alert/action/error counters from response engine
+  GET /api/alerts   — recent alert events + timeline + distribution from ES
+  GET /api/health   — UP/DOWN + latency for each backing service
+"""
+
+import re
+import json
+import time
+import asyncio
+import logging
+from datetime import datetime, timezone
+from typing import Optional, Dict
+
+import httpx
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+# ── Config ────────────────────────────────────────────────────────────────────
+METRICS_URL = "http://localhost:9099/metrics"
+ES_URL      = "http://localhost:9200"
+ML_URL      = "http://localhost:8098/health"
+ES_INDEX    = "ids-logs-*"
+TIMEOUT     = 4.0
+
+logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
+log = logging.getLogger(__name__)
+
+app = FastAPI(title="IDS Dashboard API")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+# ── Helpers ───────────────────────────────────────────────────────────────────
+
+def parse_prometheus(text: str) -> dict:
+    """Parse Prometheus text format into a simple dict."""
+    result = {"falco": 0, "ml": 0, "total": 0, "actions": 0, "errors": 0}
+    for line in text.splitlines():
+        if line.startswith("#"):
+            continue
+        m = re.match(r'ids_alerts_total\{source="(\w+)"\}\s+(\d+)', line)
+        if m:
+            result[m.group(1)] = int(m.group(2))
+        m = re.match(r'ids_actions_total\s+(\d+)', line)
+        if m:
+            result["actions"] = int(m.group(1))
+        m = re.match(r'ids_errors_total\s+(\d+)', line)
+        if m:
+            result["errors"] = int(m.group(1))
+    return result
+
+
+def extract_fields(src: dict) -> dict:
+    """
+    Pull structured fields from an ES document.
+    The response engine writes JSON-structured zap logs; Fluent Bit forwards
+    them as-is. Depending on the Logstash pipeline, fields may be at the top
+    level of _source OR buried in a 'log' string that needs JSON-parsing.
+    """
+    # Try top-level first (Logstash parses JSON)
+    fields = src.copy()
+
+    # If the important fields are missing, try parsing a raw 'log' field
+    if "msg" not in fields or "action" not in fields:
+        raw = src.get("log") or src.get("message") or ""
+        if raw:
+            try:
+                parsed = json.loads(raw.strip())
+                fields.update(parsed)
+            except (json.JSONDecodeError, ValueError):
+                pass
+
+    return fields
+
+
+def classify_alert(reason: str) -> tuple[str, str]:
+    """Return (source, attack_type) from the 'reason' field."""
+    r = (reason or "").lower()
+    if "falco" in r or "behavioral" in r:
+        if "emergency" in r:
+            return "falco", "behavioral"
+        if "critical" in r:
+            return "falco", "behavioral"
+        return "falco", "behavioral"
+    if "denial-of-service" in r or "dos" in r:
+        return "ml", "dos"
+    if "probe" in r or "scan" in r or "recon" in r:
+        return "ml", "probe"
+    if "remote-to-local" in r or "r2l" in r:
+        return "ml", "r2l"
+    if "privilege" in r or "user-to-root" in r or "u2r" in r:
+        return "ml", "u2r"
+    if "no matching" in r:
+        return "falco", "behavioral"
+    return "unknown", "unknown"
+
+
+# ── Routes ────────────────────────────────────────────────────────────────────
+
+@app.get("/api/metrics")
+async def get_metrics():
+    try:
+        async with httpx.AsyncClient(timeout=TIMEOUT) as client:
+            r = await client.get(METRICS_URL)
+            return parse_prometheus(r.text)
+    except Exception as e:
+        log.warning("metrics fetch failed: %s", e)
+        return {"falco": 0, "ml": 0, "total": 0, "actions": 0, "errors": 0, "error": str(e)}
+
+
+@app.get("/api/alerts")
+async def get_alerts():  # noqa: C901
+    # ── 1. Fetch recent "Executing response" log entries ──────────────────────
+    alert_query = {
+        "query": {
+            "bool": {
+                "should": [
+                    {"match_phrase": {"msg":     "Executing response"}},
+                    {"match_phrase": {"log":     "Executing response"}},
+                    {"match_phrase": {"message": "Executing response"}},
+                ],
+                "minimum_should_match": 1,
+                "filter": [
+                    {"range": {"@timestamp": {"gte": "now-24h"}}}
+                ],
+            }
+        },
+        "sort": [{"@timestamp": {"order": "desc"}}],
+        "size": 200,
+    }
+
+    # ── 2. Fetch timeline (5-minute buckets over last hour) ───────────────────
+    now_ms      = int(time.time() * 1000)
+    hour_ago_ms = now_ms - 3_600_000
+
+    timeline_query = {
+        "query": {
+            "bool": {
+                "should": [
+                    {"match_phrase": {"msg":     "Executing response"}},
+                    {"match_phrase": {"log":     "Executing response"}},
+                    {"match_phrase": {"message": "Executing response"}},
+                ],
+                "minimum_should_match": 1,
+                "filter": [
+                    {"range": {"@timestamp": {"gte": "now-1h"}}}
+                ],
+            }
+        },
+        "aggs": {
+            "over_time": {
+                "date_histogram": {
+                    "field":             "@timestamp",
+                    "calendar_interval": "5m",
+                    "min_doc_count":     0,
+                    "extended_bounds":   {"min": hour_ago_ms, "max": now_ms},
+                }
+            }
+        },
+        "size": 0,
+    }
+
+    alerts       = []
+    timeline     = []
+    distribution_counts: Dict[str, int] = {}
+
+    try:
+        async with httpx.AsyncClient(timeout=TIMEOUT) as client2:
+            alert_r    = await client2.post(f"{ES_URL}/{ES_INDEX}/_search", json=alert_query)
+            timeline_r = await client2.post(f"{ES_URL}/{ES_INDEX}/_search", json=timeline_query)
+
+        # Parse alerts
+        for hit in alert_r.json().get("hits", {}).get("hits", []):
+            src    = hit.get("_source", {})
+            fields = extract_fields(src)
+
+            action    = fields.get("action", "")
+            pod       = fields.get("pod") or fields.get("pod_name", "")
+            namespace = fields.get("namespace") or fields.get("ns", "")
+            reason    = fields.get("reason", "")
+            ts        = src.get("@timestamp", "")
+
+            if not action:          # skip non-action log lines
+                continue
+
+            source, attack_type = classify_alert(reason)
+
+            alerts.append({
+                "timestamp":   ts,
+                "source":      source,
+                "attack_type": attack_type,
+                "action":      action,
+                "pod":         pod or "—",
+                "namespace":   namespace or "—",
+                "reason":      reason,
+            })
+
+            # Tally distribution
+            key = attack_type if source == "ml" else "falco"
+            distribution_counts[key] = distribution_counts.get(key, 0) + 1
+
+        # Parse timeline
+        COLORS_MAP = {
+            "falco": "#ff9830",
+            "dos":   "#f2495c",
+            "probe": "#fade2a",
+            "r2l":   "#ff9830",
+            "u2r":   "#b877d9",
+        }
+        for bucket in timeline_r.json().get("aggregations", {}).get("over_time", {}).get("buckets", []):
+            key_str = bucket.get("key_as_string", "")
+            count   = bucket.get("doc_count", 0)
+            try:
+                dt    = datetime.fromisoformat(key_str.replace("Z", "+00:00"))
+                label = dt.strftime("%H:%M")
+            except Exception:
+                label = key_str[-5:] if len(key_str) >= 5 else key_str
+            timeline.append({"time": label, "count": count})
+
+        # Build distribution list
+        LABEL_NAMES = {
+            "falco": "Falco",
+            "dos":   "DoS",
+            "probe": "Probe",
+            "r2l":   "R2L",
+            "u2r":   "U2R",
+        }
+        distribution = [
+            {
+                "name":  LABEL_NAMES.get(k, k),
+                "value": v,
+                "color": COLORS_MAP.get(k, "#8e8e8e"),
+            }
+            for k, v in distribution_counts.items() if v > 0
+        ]
+
+    except Exception as e:
+        log.warning("ES fetch failed: %s", e)
+        # Return empty data — counters from /api/metrics still work
+
+    return {
+        "alerts":       alerts,
+        "timeline":     timeline,
+        "distribution": distribution,
+    }
+
+
+@app.get("/api/health")
+async def get_health():
+    async def probe(url: str) -> dict:
+        t0 = time.monotonic()
+        try:
+            async with httpx.AsyncClient(timeout=2.0) as client:
+                r = await client.get(url)
+            ms = int((time.monotonic() - t0) * 1000)
+            return {"up": r.status_code < 400, "latency_ms": ms}
+        except Exception:
+            return {"up": False, "latency_ms": None}
+
+    ml_svc, engine, es = await asyncio.gather(
+        probe(ML_URL),
+        probe(METRICS_URL),
+        probe(f"{ES_URL}/_cluster/health"),
+    )
+    return {
+        "ml_service":      ml_svc,
+        "response_engine": engine,
+        "elasticsearch":   es,
+    }
