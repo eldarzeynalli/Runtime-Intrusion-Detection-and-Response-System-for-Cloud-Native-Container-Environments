@@ -35,6 +35,39 @@ function timeAgo(ts) {
   return new Date(ts).toLocaleDateString()
 }
 
+/* ── Confidence bar (ML alerts only) ──────────────────────────────── */
+function ConfidenceBar({ value }) {
+  if (value == null || value === 0) return null
+  const pct = Math.round(value * 100)
+  const color = pct >= 90 ? '#f2495c' : pct >= 70 ? '#ff9830' : '#73bf69'
+  return (
+    <div className="alert-detail-item alert-detail-wide">
+      <span className="alert-detail-label">ML Confidence</span>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 2 }}>
+        <div style={{
+          flex: 1,
+          maxWidth: 260,
+          height: 8,
+          borderRadius: 4,
+          backgroundColor: 'var(--border)',
+          overflow: 'hidden',
+        }}>
+          <div style={{
+            width: `${pct}%`,
+            height: '100%',
+            borderRadius: 4,
+            backgroundColor: color,
+            transition: 'width .3s ease',
+          }} />
+        </div>
+        <span className="font-mono" style={{ fontSize: 13, fontWeight: 700, color }}>
+          {pct.toFixed(0)}%
+        </span>
+      </div>
+    </div>
+  )
+}
+
 /* ── Detail panel (inline inside expanded row) ───────────────────── */
 function AlertDetail({ alert }) {
   const isDryRun = alert.dry_run === true || alert.dry_run === 'true'
@@ -64,6 +97,7 @@ function AlertDetail({ alert }) {
 
   return (
     <div className="alert-detail">
+      {alert.source === 'ml' && <ConfidenceBar value={alert.ml_confidence} />}
       {items.map(({ label, value, wide, badge, badgeColor }) => (
         <div key={label} className={`alert-detail-item${wide ? ' alert-detail-wide' : ''}`}>
           <span className="alert-detail-label">{label}</span>

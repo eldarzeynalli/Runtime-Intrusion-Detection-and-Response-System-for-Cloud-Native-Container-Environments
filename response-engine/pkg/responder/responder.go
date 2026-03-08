@@ -36,6 +36,9 @@ func (r *Responder) Execute(ctx context.Context, d detector.ResponseDecision) er
 		"namespace", d.Alert.Namespace,
 		"reason", d.Reason,
 		"dryRun", r.dryRun,
+		"source", d.Alert.Source,
+		"ml_label", d.Alert.MLLabel,
+		"ml_confidence", d.Alert.MLConfidence,
 	)
 
 	switch d.Action {

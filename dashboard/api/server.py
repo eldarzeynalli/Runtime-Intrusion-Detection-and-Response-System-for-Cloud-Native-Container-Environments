@@ -212,6 +212,7 @@ async def get_alerts():  # noqa: C901
             dry_run = fields.get("dryRun", False)
             caller  = fields.get("caller", "")
             level   = fields.get("level", "")
+            ml_confidence = fields.get("ml_confidence", None)
 
             # Kubernetes metadata injected by Fluent Bit
             k8s = src.get("kubernetes", {})
@@ -233,6 +234,7 @@ async def get_alerts():  # noqa: C901
                 "container_image": container_image,
                 "pod_ip":          pod_ip,
                 "host":            host,
+                "ml_confidence":   ml_confidence,
             })
 
             # Tally distribution
