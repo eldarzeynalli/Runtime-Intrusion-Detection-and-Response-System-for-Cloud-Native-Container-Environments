@@ -97,6 +97,7 @@ export default function DonutChart({ data, loading }) {
             {/* Center label */}
             <text
               x="50%" y="46%"
+              dy={-8}
               textAnchor="middle"
               dominantBaseline="central"
               fontSize={22}
@@ -108,7 +109,7 @@ export default function DonutChart({ data, loading }) {
             </text>
             <text
               x="50%" y="46%"
-              dy={18}
+              dy={12}
               textAnchor="middle"
               dominantBaseline="central"
               fontSize={10}
