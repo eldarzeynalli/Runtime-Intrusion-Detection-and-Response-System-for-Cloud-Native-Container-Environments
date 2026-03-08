@@ -61,6 +61,17 @@ def parse_prometheus(text: str) -> dict:
     return result
 
 
+def parse_ml_normal_count(text: str) -> int:
+    """Extract normal classification count from ML service Prometheus metrics."""
+    for line in text.splitlines():
+        if line.startswith("#"):
+            continue
+        m = re.match(r'ids_ml_requests_total\{endpoint="classify",label="normal"\}\s+([\d.]+)', line)
+        if m:
+            return int(float(m.group(1)))
+    return 0
+
+
 def extract_fields(src: dict) -> dict:
     """
     Pull structured fields from an ES document.
@@ -121,11 +132,20 @@ def classify_alert(reason: str) -> Tuple[str, str]:
 async def get_metrics():
     try:
         async with httpx.AsyncClient(timeout=TIMEOUT) as client:
-            r = await client.get(METRICS_URL)
-            return parse_prometheus(r.text)
+            engine_r, ml_r = await asyncio.gather(
+                client.get(METRICS_URL),
+                client.get(ML_URL.replace("/health", "/metrics")),
+                return_exceptions=True,
+            )
+            result = parse_prometheus(engine_r.text if not isinstance(engine_r, Exception) else "")
+            if not isinstance(ml_r, Exception):
+                result["normal"] = parse_ml_normal_count(ml_r.text)
+            else:
+                result["normal"] = 0
+            return result
     except Exception as e:
         log.warning("metrics fetch failed: %s", e)
-        return {"falco": 0, "ml": 0, "total": 0, "actions": 0, "errors": 0, "error": str(e)}
+        return {"falco": 0, "ml": 0, "total": 0, "actions": 0, "errors": 0, "normal": 0, "error": str(e)}
 
 
 @app.get("/api/alerts")

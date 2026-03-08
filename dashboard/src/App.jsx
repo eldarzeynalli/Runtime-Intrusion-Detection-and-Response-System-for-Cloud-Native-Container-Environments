@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
-import { Shield, Activity, Zap, MousePointerClick, AlertCircle } from 'lucide-react'
+import { Shield, Activity, Zap, MousePointerClick, AlertCircle, ShieldCheck } from 'lucide-react'
 import Navbar       from './components/Navbar.jsx'
 import StatCard     from './components/StatCard.jsx'
 import SystemStatus from './components/SystemStatus.jsx'
@@ -10,7 +10,7 @@ import ActionBreakdown from './components/ActionBreakdown.jsx'
 
 const REFRESH_MS = 10_000
 
-const EMPTY_METRICS = { falco: 0, ml: 0, total: 0, actions: 0, errors: 0 }
+const EMPTY_METRICS = { falco: 0, ml: 0, total: 0, actions: 0, errors: 0, normal: 0 }
 const EMPTY_ALERTS  = { alerts: [], timeline: [], distribution: [] }
 
 async function safeFetch(url) {
@@ -82,7 +82,7 @@ export default function App() {
         <SystemStatus health={health} loading={loading} />
 
         {/* Stat cards */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
           <StatCard
             title="Total Alerts"
             value={m.total}
@@ -105,6 +105,14 @@ export default function App() {
             icon={Zap}
             color="#b877d9"
             subtitle="network traffic"
+            loading={loading}
+          />
+          <StatCard
+            title="Normal Traffic"
+            value={m.normal}
+            icon={ShieldCheck}
+            color="#73bf69"
+            subtitle="classified safe"
             loading={loading}
           />
           <StatCard
