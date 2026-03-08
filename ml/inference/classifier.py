@@ -171,14 +171,20 @@ class NslKddClassifier:
     @torch.inference_mode()
     def classify_batch_df(
         self,
-        df: pd.DataFrame,
+        df:           pd.DataFrame,
+        container_id: Optional[str] = None,
+        src_ip:       Optional[str] = None,
+        dst_ip:       Optional[str] = None,
+        dst_port:     Optional[int] = None,
     ) -> List[ClassificationResult]:
         """Classify a multi-row DataFrame — one result per row."""
         X_cat, X_num = self.preprocessor.transform(df)
         results = []
         for i in range(len(df)):
             r = self._run(
-                X_cat[i:i+1], X_num[i:i+1]
+                X_cat[i:i+1], X_num[i:i+1],
+                container_id=container_id,
+                src_ip=src_ip, dst_ip=dst_ip, dst_port=dst_port,
             )
             results.append(r)
         return results

@@ -1,5 +1,5 @@
-import { useState, useMemo } from 'react'
-import { ChevronDown, ChevronUp, Search } from 'lucide-react'
+import { useState, useMemo, Fragment } from 'react'
+import { ChevronDown, ChevronUp, ChevronRight, Search } from 'lucide-react'
 
 /* ── Colour maps ─────────────────────────────────────────────────── */
 const ACTION_COLOR  = { KILL: '#f2495c', ISOLATE: '#ff9830', LOG: '#73bf69' }
@@ -8,11 +8,6 @@ const TYPE_COLOR    = {
   dos: '#f2495c', probe: '#fade2a', r2l: '#ff9830',
   u2r: '#b877d9', behavioral: '#ff9830', unknown: '#8e8e8e',
 }
-const PRIORITY_COLOR = {
-  emergency: '#b877d9', critical: '#f2495c', error: '#ff9830',
-  warning: '#fade2a',   notice: '#5794f2',
-}
-
 /* ── Helpers ─────────────────────────────────────────────────────── */
 function Badge({ label, color }) {
   if (!label || label === '-') return <span style={{ color: 'var(--text-muted)' }}>—</span>
@@ -40,8 +35,52 @@ function timeAgo(ts) {
   return new Date(ts).toLocaleDateString()
 }
 
+/* ── Detail panel (inline inside expanded row) ───────────────────── */
+function AlertDetail({ alert }) {
+  const isDryRun = alert.dry_run === true || alert.dry_run === 'true'
+  const fullTime = alert.timestamp
+    ? new Date(alert.timestamp).toLocaleString('en-GB', {
+        year: 'numeric', month: 'short', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', second: '2-digit',
+        timeZoneName: 'short',
+      })
+    : '—'
+
+  const items = [
+    { label: 'Reason',          value: alert.reason || '—', wide: true },
+    { label: 'Action',          value: isDryRun ? `[DRY RUN] ${alert.action}` : alert.action },
+    { label: 'Dry Run',         value: isDryRun ? 'YES' : 'NO', badge: true, badgeColor: isDryRun ? '#ff9830' : '#73bf69' },
+    { label: 'Timestamp',       value: fullTime },
+    { label: 'Source',          value: alert.source?.toUpperCase() || '—' },
+    { label: 'Attack Type',     value: alert.attack_type?.toUpperCase() || '—' },
+    { label: 'Pod',             value: alert.pod || '—' },
+    { label: 'Namespace',       value: alert.namespace || '—' },
+    { label: 'Container Image', value: alert.container_image || '—' },
+    { label: 'Pod IP',          value: alert.pod_ip || '—' },
+    { label: 'Node',            value: alert.host || '—' },
+    { label: 'Log Level',       value: alert.level?.toUpperCase() || '—' },
+    { label: 'Source Location',  value: alert.caller || '—' },
+  ]
+
+  return (
+    <div className="alert-detail">
+      {items.map(({ label, value, wide, badge, badgeColor }) => (
+        <div key={label} className={`alert-detail-item${wide ? ' alert-detail-wide' : ''}`}>
+          <span className="alert-detail-label">{label}</span>
+          {badge ? (
+            <Badge label={value} color={badgeColor} />
+          ) : (
+            <span className="alert-detail-value">{value}</span>
+          )}
+        </div>
+      ))}
+    </div>
+  )
+}
+
 /* ── Table ───────────────────────────────────────────────────────── */
 const COLS = [
+  { key: '_expand',     label: '' },
   { key: 'timestamp',   label: 'Time' },
   { key: 'source',      label: 'Source' },
   { key: 'attack_type', label: 'Type' },
@@ -51,9 +90,10 @@ const COLS = [
 ]
 
 export default function AlertTable({ alerts, loading }) {
-  const [filter,  setFilter]  = useState('')
-  const [sortKey, setSortKey] = useState('timestamp')
-  const [sortDir, setSortDir] = useState('desc')
+  const [filter,      setFilter]      = useState('')
+  const [sortKey,     setSortKey]     = useState('timestamp')
+  const [sortDir,     setSortDir]     = useState('desc')
+  const [expandedIdx, setExpandedIdx] = useState(null)
 
   const filtered = useMemo(() => {
     const q = filter.toLowerCase()
@@ -67,6 +107,7 @@ export default function AlertTable({ alerts, loading }) {
   }, [alerts, filter, sortKey, sortDir])
 
   function toggleSort(key) {
+    if (key === '_expand') return
     if (sortKey === key) setSortDir(d => d === 'asc' ? 'desc' : 'asc')
     else { setSortKey(key); setSortDir('desc') }
   }
@@ -121,17 +162,20 @@ export default function AlertTable({ alerts, loading }) {
               {COLS.map(col => (
                 <th
                   key={col.key}
-                  className="px-4 py-2.5 text-left cursor-pointer select-none"
+                  className={`px-4 py-2.5 text-left${col.key !== '_expand' ? ' cursor-pointer select-none' : ''}`}
+                  style={col.key === '_expand' ? { width: 28, padding: '0 0 0 12px' } : undefined}
                   onClick={() => toggleSort(col.key)}
                 >
-                  <div className="flex items-center gap-1 text-xs uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-                    {col.label}
-                    {sortKey === col.key && (
-                      sortDir === 'asc'
-                        ? <ChevronUp size={11} />
-                        : <ChevronDown size={11} />
-                    )}
-                  </div>
+                  {col.key !== '_expand' && (
+                    <div className="flex items-center gap-1 text-xs uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                      {col.label}
+                      {sortKey === col.key && (
+                        sortDir === 'asc'
+                          ? <ChevronUp size={11} />
+                          : <ChevronDown size={11} />
+                      )}
+                    </div>
+                  )}
                 </th>
               ))}
             </tr>
@@ -143,7 +187,9 @@ export default function AlertTable({ alerts, loading }) {
                 <tr key={i} style={{ borderBottom: '1px solid var(--border)' }}>
                   {COLS.map(col => (
                     <td key={col.key} className="px-4 py-3">
-                      <div className="skeleton h-4 rounded" style={{ width: col.key === 'timestamp' ? 64 : 80 }} />
+                      {col.key === '_expand' ? null : (
+                        <div className="skeleton h-4 rounded" style={{ width: col.key === 'timestamp' ? 64 : 80 }} />
+                      )}
                     </td>
                   ))}
                 </tr>
@@ -155,32 +201,55 @@ export default function AlertTable({ alerts, loading }) {
                 </td>
               </tr>
             ) : (
-              filtered.map((alert, i) => (
-                <tr
-                  key={i}
-                  className="alert-row"
-                  style={{ borderBottom: '1px solid var(--border)' }}
-                >
-                  <td className="px-4 py-2.5 font-mono text-xs" style={{ color: 'var(--text-muted)' }}>
-                    {timeAgo(alert.timestamp)}
-                  </td>
-                  <td className="px-4 py-2.5">
-                    <Badge label={alert.source?.toUpperCase()} color={SOURCE_COLOR[alert.source] ?? '#8e8e8e'} />
-                  </td>
-                  <td className="px-4 py-2.5">
-                    <Badge label={alert.attack_type} color={TYPE_COLOR[alert.attack_type] ?? '#8e8e8e'} />
-                  </td>
-                  <td className="px-4 py-2.5">
-                    <Badge label={alert.action} color={ACTION_COLOR[alert.action] ?? '#8e8e8e'} />
-                  </td>
-                  <td className="px-4 py-2.5 font-mono text-xs" style={{ color: 'var(--text)' }}>
-                    {alert.pod || '—'}
-                  </td>
-                  <td className="px-4 py-2.5 font-mono text-xs" style={{ color: 'var(--text-muted)' }}>
-                    {alert.namespace || '—'}
-                  </td>
-                </tr>
-              ))
+              filtered.map((alert, i) => {
+                const isExpanded = expandedIdx === i
+                return (
+                  <Fragment key={i}>
+                    <tr
+                      className="alert-row"
+                      style={{ borderBottom: isExpanded ? 'none' : '1px solid var(--border)', cursor: 'pointer' }}
+                      onClick={() => setExpandedIdx(isExpanded ? null : i)}
+                    >
+                      <td style={{ width: 28, padding: '0 0 0 12px' }}>
+                        <ChevronRight
+                          size={14}
+                          style={{
+                            color: 'var(--text-muted)',
+                            transition: 'transform .15s',
+                            transform: isExpanded ? 'rotate(90deg)' : 'rotate(0)',
+                          }}
+                        />
+                      </td>
+                      <td className="px-4 py-2.5 font-mono text-xs" style={{ color: 'var(--text-muted)' }}>
+                        {timeAgo(alert.timestamp)}
+                      </td>
+                      <td className="px-4 py-2.5">
+                        <Badge label={alert.source?.toUpperCase()} color={SOURCE_COLOR[alert.source] ?? '#8e8e8e'} />
+                      </td>
+                      <td className="px-4 py-2.5">
+                        <Badge label={alert.attack_type} color={TYPE_COLOR[alert.attack_type] ?? '#8e8e8e'} />
+                      </td>
+                      <td className="px-4 py-2.5">
+                        <Badge label={alert.action} color={ACTION_COLOR[alert.action] ?? '#8e8e8e'} />
+                      </td>
+                      <td className="px-4 py-2.5 font-mono text-xs" style={{ color: 'var(--text)' }}>
+                        {alert.pod || '—'}
+                      </td>
+                      <td className="px-4 py-2.5 font-mono text-xs" style={{ color: 'var(--text-muted)' }}>
+                        {alert.namespace || '—'}
+                      </td>
+                    </tr>
+
+                    {isExpanded && (
+                      <tr style={{ borderBottom: '1px solid var(--border)' }}>
+                        <td colSpan={COLS.length} style={{ padding: 0 }}>
+                          <AlertDetail alert={alert} />
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                )
+              })
             )}
           </tbody>
         </table>

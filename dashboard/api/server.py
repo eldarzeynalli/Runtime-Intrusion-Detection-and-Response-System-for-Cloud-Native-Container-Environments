@@ -8,24 +8,25 @@ Endpoints:
   GET /api/health   — UP/DOWN + latency for each backing service
 """
 
+import os
 import re
 import json
 import time
 import asyncio
 import logging
 from datetime import datetime, timezone
-from typing import Optional, Dict
+from typing import Optional, Dict, Tuple
 
 import httpx
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-# ── Config ────────────────────────────────────────────────────────────────────
-METRICS_URL = "http://localhost:9099/metrics"
-ES_URL      = "http://localhost:9200"
-ML_URL      = "http://localhost:8098/health"
-ES_INDEX    = "ids-logs-*"
-TIMEOUT     = 4.0
+# ── Config (overridable via environment variables) ────────────────────────────
+METRICS_URL = os.environ.get("IDS_METRICS_URL", "http://localhost:9099/metrics")
+ES_URL      = os.environ.get("IDS_ES_URL",      "http://localhost:9200")
+ML_URL      = os.environ.get("IDS_ML_URL",       "http://localhost:8098/health")
+ES_INDEX    = os.environ.get("IDS_ES_INDEX",     "ids-logs-*")
+TIMEOUT     = float(os.environ.get("IDS_TIMEOUT", "4.0"))
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
 log = logging.getLogger(__name__)
@@ -49,7 +50,8 @@ def parse_prometheus(text: str) -> dict:
             continue
         m = re.match(r'ids_alerts_total\{source="(\w+)"\}\s+(\d+)', line)
         if m:
-            result[m.group(1)] = int(m.group(2))
+            key = "total" if m.group(1) == "all" else m.group(1)
+            result[key] = int(m.group(2))
         m = re.match(r'ids_actions_total\s+(\d+)', line)
         if m:
             result["actions"] = int(m.group(1))
@@ -63,13 +65,22 @@ def extract_fields(src: dict) -> dict:
     """
     Pull structured fields from an ES document.
     The response engine writes JSON-structured zap logs; Fluent Bit forwards
-    them as-is. Depending on the Logstash pipeline, fields may be at the top
-    level of _source OR buried in a 'log' string that needs JSON-parsing.
+    them as-is. Depending on the Logstash pipeline, fields may live in:
+      1. src["log_processed"]  — Logstash already parsed the JSON log line
+      2. src (top-level)       — flat structure
+      3. src["log"]            — raw JSON string that needs parsing
     """
-    # Try top-level first (Logstash parses JSON)
-    fields = src.copy()
+    # 1. Prefer log_processed (Logstash-parsed structured fields)
+    fields = {}
+    if isinstance(src.get("log_processed"), dict):
+        fields.update(src["log_processed"])
 
-    # If the important fields are missing, try parsing a raw 'log' field
+    # 2. Merge top-level fields (without overwriting parsed ones)
+    for k, v in src.items():
+        if k not in fields and k not in ("log_processed", "log", "message"):
+            fields[k] = v
+
+    # 3. If still missing key fields, try parsing raw 'log' string
     if "msg" not in fields or "action" not in fields:
         raw = src.get("log") or src.get("message") or ""
         if raw:
@@ -82,7 +93,7 @@ def extract_fields(src: dict) -> dict:
     return fields
 
 
-def classify_alert(reason: str) -> tuple[str, str]:
+def classify_alert(reason: str) -> Tuple[str, str]:
     """Return (source, attack_type) from the 'reason' field."""
     r = (reason or "").lower()
     if "falco" in r or "behavioral" in r:
@@ -124,9 +135,10 @@ async def get_alerts():  # noqa: C901
         "query": {
             "bool": {
                 "should": [
-                    {"match_phrase": {"msg":     "Executing response"}},
-                    {"match_phrase": {"log":     "Executing response"}},
-                    {"match_phrase": {"message": "Executing response"}},
+                    {"match_phrase": {"log_processed.msg": "Executing response"}},
+                    {"match_phrase": {"msg":               "Executing response"}},
+                    {"match_phrase": {"log":               "Executing response"}},
+                    {"match_phrase": {"message":           "Executing response"}},
                 ],
                 "minimum_should_match": 1,
                 "filter": [
@@ -146,9 +158,10 @@ async def get_alerts():  # noqa: C901
         "query": {
             "bool": {
                 "should": [
-                    {"match_phrase": {"msg":     "Executing response"}},
-                    {"match_phrase": {"log":     "Executing response"}},
-                    {"match_phrase": {"message": "Executing response"}},
+                    {"match_phrase": {"log_processed.msg": "Executing response"}},
+                    {"match_phrase": {"msg":               "Executing response"}},
+                    {"match_phrase": {"log":               "Executing response"}},
+                    {"match_phrase": {"message":           "Executing response"}},
                 ],
                 "minimum_should_match": 1,
                 "filter": [
@@ -171,6 +184,7 @@ async def get_alerts():  # noqa: C901
 
     alerts       = []
     timeline     = []
+    distribution = []
     distribution_counts: Dict[str, int] = {}
 
     try:
@@ -194,14 +208,31 @@ async def get_alerts():  # noqa: C901
 
             source, attack_type = classify_alert(reason)
 
+            # Extra detail fields (shown in expandable row)
+            dry_run = fields.get("dryRun", False)
+            caller  = fields.get("caller", "")
+            level   = fields.get("level", "")
+
+            # Kubernetes metadata injected by Fluent Bit
+            k8s = src.get("kubernetes", {})
+            container_image = k8s.get("container_image", "")
+            pod_ip          = k8s.get("pod_ip", "")
+            host            = k8s.get("host", "")
+
             alerts.append({
-                "timestamp":   ts,
-                "source":      source,
-                "attack_type": attack_type,
-                "action":      action,
-                "pod":         pod or "—",
-                "namespace":   namespace or "—",
-                "reason":      reason,
+                "timestamp":       ts,
+                "source":          source,
+                "attack_type":     attack_type,
+                "action":          action,
+                "pod":             pod or "—",
+                "namespace":       namespace or "—",
+                "reason":          reason,
+                "dry_run":         dry_run,
+                "caller":          caller,
+                "level":           level,
+                "container_image": container_image,
+                "pod_ip":          pod_ip,
+                "host":            host,
             })
 
             # Tally distribution

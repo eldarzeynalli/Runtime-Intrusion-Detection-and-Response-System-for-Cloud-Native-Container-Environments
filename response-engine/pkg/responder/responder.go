@@ -58,7 +58,20 @@ func (r *Responder) Execute(ctx context.Context, d detector.ResponseDecision) er
 // ---------------------------------------------------------------------------
 
 func (r *Responder) isolatePod(ctx context.Context, a detector.Alert) error {
+	if a.PodName == "" || a.Namespace == "" {
+		return fmt.Errorf("isolate: pod name or namespace is empty (pod=%q, ns=%q)", a.PodName, a.Namespace)
+	}
+
 	policyName := "ids-isolate-" + a.PodName
+
+	// Build pod selector from alert labels; fall back to pod name.
+	selectorLabels := map[string]string{"app": a.PodName}
+	if a.Labels != nil {
+		if v, ok := a.Labels["app"]; ok && v != "" {
+			selectorLabels["app"] = v
+		}
+	}
+
 	policy := &networkingv1.NetworkPolicy{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      policyName,
@@ -73,13 +86,8 @@ func (r *Responder) isolatePod(ctx context.Context, a detector.Alert) error {
 			},
 		},
 		Spec: networkingv1.NetworkPolicySpec{
-			// Select the exact pod by its name label
 			PodSelector: metav1.LabelSelector{
-				MatchLabels: map[string]string{
-					// NOTE: Kubernetes pods don't always have a "name" label.
-					// In production, use the pod's actual labels from a.Labels.
-					"app": a.Labels["app"],
-				},
+				MatchLabels: selectorLabels,
 			},
 			PolicyTypes: []networkingv1.PolicyType{
 				networkingv1.PolicyTypeIngress,
@@ -109,6 +117,9 @@ func (r *Responder) isolatePod(ctx context.Context, a detector.Alert) error {
 // ---------------------------------------------------------------------------
 
 func (r *Responder) killPod(ctx context.Context, a detector.Alert) error {
+	if a.PodName == "" || a.Namespace == "" {
+		return fmt.Errorf("kill: pod name or namespace is empty (pod=%q, ns=%q)", a.PodName, a.Namespace)
+	}
 	if r.dryRun {
 		r.log.Infow("[DRY RUN] Would delete pod", "pod", a.PodName, "ns", a.Namespace)
 		return nil
@@ -149,6 +160,9 @@ func (r *Responder) cordonNode(ctx context.Context, a detector.Alert) error {
 		return fmt.Errorf("get node %s: %w", a.NodeName, err)
 	}
 	node.Spec.Unschedulable = true
+	if node.Labels == nil {
+		node.Labels = make(map[string]string)
+	}
 	node.Labels["ids/cordoned"] = "true"
 
 	_, err = r.k8s.CoreV1().Nodes().Update(ctx, node, metav1.UpdateOptions{})

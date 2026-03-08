@@ -130,12 +130,13 @@ class TestSingleClassification:
         result = classifier.classify_df(sample_connection_df)
         assert result.label_id == LABEL2ID[result.label]
 
-    def test_is_anomaly_for_normal(self, classifier, sample_connection_df):
+    def test_is_anomaly_flag_consistent(self, classifier, sample_connection_df):
         result = classifier.classify_df(sample_connection_df)
-        # Normal traffic should NOT be flagged as anomaly
-        # (Not guaranteed, but likely for a well-trained model)
+        # is_anomaly must always be consistent with the label
         if result.label == "normal":
-            assert not result.is_anomaly
+            assert not result.is_anomaly, "normal label should have is_anomaly=False"
+        else:
+            assert result.is_anomaly, f"attack label '{result.label}' should have is_anomaly=True"
 
 
 class TestBatchClassification:

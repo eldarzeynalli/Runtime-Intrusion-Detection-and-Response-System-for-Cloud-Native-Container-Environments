@@ -105,6 +105,7 @@ func (s *Server) handleFalco(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	defer r.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20)) // 1 MB cap
 	if err != nil {
 		s.log.Warnw("Failed to read Falco webhook body", "error", err)
@@ -112,7 +113,6 @@ func (s *Server) handleFalco(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "read error", http.StatusBadRequest)
 		return
 	}
-	defer r.Body.Close()
 
 	alert, err := detector.NormaliseFalcoPayload(body)
 	if err != nil {
@@ -140,6 +140,7 @@ func (s *Server) handleML(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	defer r.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
 	if err != nil {
 		s.log.Warnw("Failed to read ML webhook body", "error", err)
@@ -147,7 +148,6 @@ func (s *Server) handleML(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "read error", http.StatusBadRequest)
 		return
 	}
-	defer r.Body.Close()
 
 	// ML alert payload — accepts the canonical Alert struct directly.
 	// The ML service (Python FastAPI) serialises ClassificationResult
@@ -161,6 +161,12 @@ func (s *Server) handleML(w http.ResponseWriter, r *http.Request) {
 	}
 	alert.Source = "ml"
 
+	// Fall back to ContainerID for PodName when the ML payload
+	// only provides container_id (common in eBPF → ML pipeline).
+	if alert.PodName == "" && alert.ContainerID != "" {
+		alert.PodName = alert.ContainerID
+	}
+
 	// Only act on anomalous classifications
 	if alert.MLLabel == "normal" {
 		w.WriteHeader(http.StatusOK)
@@ -169,7 +175,7 @@ func (s *Server) handleML(w http.ResponseWriter, r *http.Request) {
 
 	s.log.Infow("ML alert received",
 		"label", alert.MLLabel, "confidence", alert.MLConfidence,
-		"container", alert.ContainerID)
+		"pod", alert.PodName, "container", alert.ContainerID)
 
 	s.totalAlerts.Add(1)
 	s.mlAlerts.Add(1)

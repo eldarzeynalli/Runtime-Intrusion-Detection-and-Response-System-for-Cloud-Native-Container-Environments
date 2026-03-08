@@ -32,7 +32,7 @@ type Alert struct {
 	ContainerID string            `json:"container_id"`
 	Labels      map[string]string `json:"labels"`
 	// ML-specific fields (zero-valued for Falco alerts)
-	MLLabel      string  `json:"ml_label"`      // "normal"|"suspicious"|"malicious"
+	MLLabel      string  `json:"ml_label"`      // "normal"|"dos"|"probe"|"r2l"|"u2r"
 	MLConfidence float64 `json:"ml_confidence"` // [0, 1]
 }
 
@@ -102,7 +102,7 @@ type PolicyRule struct {
 	// Match criteria (all non-empty fields must match)
 	FalcoRule    string `yaml:"falco_rule"`     // substring match
 	Priority     string `yaml:"priority"`       // exact match
-	MLLabel      string `yaml:"ml_label"`       // "malicious"|"suspicious"
+	MLLabel      string `yaml:"ml_label"`       // "dos"|"probe"|"r2l"|"u2r"
 	MLMinConf    float64 `yaml:"ml_min_conf"`   // minimum ML confidence
 
 	// Action to take when matched
