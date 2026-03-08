@@ -3,11 +3,9 @@ IDS Dashboard API — aggregates Prometheus metrics + Elasticsearch logs
 into simple JSON endpoints for the React frontend.
 
 Endpoints:
-  GET  /api/metrics              — alert/action/error counters from response engine
-  GET  /api/alerts               — recent alert events + timeline + distribution from ES
-  GET  /api/health               — UP/DOWN + latency for each backing service
-  GET  /api/services/replicas    — current replica counts for each K8s deployment
-  POST /api/services/{name}/scale — scale a deployment to 0 or 1 replicas
+  GET /api/metrics  — alert/action/error counters from response engine
+  GET /api/alerts   — recent alert events + timeline + distribution from ES
+  GET /api/health   — UP/DOWN + latency for each backing service
 """
 
 import os
@@ -16,12 +14,11 @@ import json
 import time
 import asyncio
 import logging
-import subprocess
 from datetime import datetime, timezone
 from typing import Optional, Dict, Tuple
 
 import httpx
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 # ── Config (overridable via environment variables) ────────────────────────────
@@ -332,59 +329,3 @@ async def get_health():
         "response_engine": engine,
         "elasticsearch":   es,
     }
-
-
-# ── Service control ───────────────────────────────────────────────────────────
-
-K8S_NAMESPACE = os.environ.get("IDS_K8S_NAMESPACE", "ids-system")
-
-SERVICE_MAP = {
-    "ml_service":      "ids-ml-service",
-    "response_engine": "ids-response-engine",
-    "elasticsearch":   "elasticsearch",
-}
-
-
-@app.get("/api/services/replicas")
-async def get_replicas():
-    """Return current replica counts for each managed deployment."""
-    result = {}
-    for key, deploy in SERVICE_MAP.items():
-        try:
-            proc = subprocess.run(
-                ["kubectl", "get", "deployment", deploy,
-                 "-n", K8S_NAMESPACE,
-                 "-o", "jsonpath={.spec.replicas}"],
-                capture_output=True, text=True, timeout=5,
-            )
-            result[key] = int(proc.stdout.strip()) if proc.returncode == 0 else None
-        except Exception:
-            result[key] = None
-    return result
-
-
-@app.post("/api/services/{name}/scale")
-async def scale_service(name: str, body: dict):
-    """Scale a K8s deployment to 0 (off) or 1 (on)."""
-    deployment = SERVICE_MAP.get(name)
-    if not deployment:
-        raise HTTPException(404, f"Unknown service: {name}")
-
-    replicas = body.get("replicas", 1)
-    if replicas not in (0, 1):
-        raise HTTPException(400, "replicas must be 0 or 1")
-
-    try:
-        proc = subprocess.run(
-            ["kubectl", "scale", "deployment", deployment,
-             f"--replicas={replicas}", "-n", K8S_NAMESPACE],
-            capture_output=True, text=True, timeout=10,
-        )
-    except subprocess.TimeoutExpired:
-        raise HTTPException(504, "kubectl timed out")
-
-    if proc.returncode != 0:
-        raise HTTPException(500, proc.stderr.strip() or "kubectl scale failed")
-
-    log.info("Scaled %s to %d replica(s)", deployment, replicas)
-    return {"ok": True, "deployment": deployment, "replicas": replicas}

@@ -4,7 +4,7 @@ const SERVICES = [
   { key: 'elasticsearch',   label: 'Elasticsearch',    port: ':9200' },
 ]
 
-export default function SystemStatus({ health, loading, replicas, onToggleService, scaling }) {
+export default function SystemStatus({ health, loading }) {
   return (
     <div
       className="flex flex-wrap items-center gap-x-6 gap-y-2 px-4 py-2.5 rounded-lg text-sm"
@@ -24,20 +24,9 @@ export default function SystemStatus({ health, loading, replicas, onToggleServic
       {SERVICES.map(({ key, label, port }) => {
         const svc = health?.[key]
         const up = svc?.up ?? null
-        const rep = replicas?.[key]
-        const isOn = rep != null ? rep > 0 : up !== false
-        const isScaling = scaling?.[key] ?? false
 
         return (
           <div key={key} className="flex items-center gap-2">
-            {/* Toggle switch */}
-            <button
-              className={`svc-toggle ${isOn ? 'active' : ''}`}
-              disabled={isScaling}
-              onClick={() => onToggleService?.(key, isOn)}
-              title={isOn ? `Turn off ${label}` : `Turn on ${label}`}
-            />
-
             {/* Status dot */}
             {loading || up === null ? (
               <span className="w-2 h-2 rounded-full skeleton" />
@@ -60,15 +49,6 @@ export default function SystemStatus({ health, loading, replicas, onToggleServic
                 }}
               >
                 {svc.latency_ms}ms
-              </span>
-            )}
-
-            {isScaling && (
-              <span
-                className="text-xs font-mono"
-                style={{ color: '#fade2a' }}
-              >
-                scaling...
               </span>
             )}
           </div>
