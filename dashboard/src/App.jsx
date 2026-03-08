@@ -5,7 +5,8 @@ import StatCard     from './components/StatCard.jsx'
 import SystemStatus from './components/SystemStatus.jsx'
 import AlertChart   from './components/AlertChart.jsx'
 import DonutChart   from './components/DonutChart.jsx'
-import AlertTable   from './components/AlertTable.jsx'
+import AlertTable       from './components/AlertTable.jsx'
+import ActionBreakdown from './components/ActionBreakdown.jsx'
 
 const REFRESH_MS = 10_000
 
@@ -125,12 +126,15 @@ export default function App() {
         </div>
 
         {/* Charts row */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 lg:grid-cols-4 gap-4">
           <div className="lg:col-span-2">
             <AlertChart data={a.timeline} loading={loading} />
           </div>
           <div>
             <DonutChart data={a.distribution} loading={loading} />
+          </div>
+          <div>
+            <ActionBreakdown alerts={a.alerts} loading={loading} />
           </div>
         </div>
 
