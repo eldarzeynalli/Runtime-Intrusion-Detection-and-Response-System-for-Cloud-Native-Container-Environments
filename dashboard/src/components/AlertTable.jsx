@@ -207,7 +207,11 @@ export default function AlertTable({ alerts, loading }) {
                   <Fragment key={i}>
                     <tr
                       className="alert-row"
-                      style={{ borderBottom: isExpanded ? 'none' : '1px solid var(--border)', cursor: 'pointer' }}
+                      style={{
+                        borderBottom: isExpanded ? 'none' : '1px solid var(--border)',
+                        borderLeft: `3px solid ${ACTION_COLOR[alert.action] || 'var(--border)'}`,
+                        cursor: 'pointer',
+                      }}
                       onClick={() => setExpandedIdx(isExpanded ? null : i)}
                     >
                       <td style={{ width: 28, padding: '0 0 0 12px' }}>
@@ -241,7 +245,10 @@ export default function AlertTable({ alerts, loading }) {
                     </tr>
 
                     {isExpanded && (
-                      <tr style={{ borderBottom: '1px solid var(--border)' }}>
+                      <tr style={{
+                        borderBottom: '1px solid var(--border)',
+                        borderLeft: `3px solid ${ACTION_COLOR[alert.action] || 'var(--border)'}`,
+                      }}>
                         <td colSpan={COLS.length} style={{ padding: 0 }}>
                           <AlertDetail alert={alert} />
                         </td>
