@@ -31,6 +31,8 @@ export default function App() {
   const [loading,     setLoading]     = useState(true)
   const [lastUpdated, setLastUpdated] = useState(null)
   const [countdown,   setCountdown]   = useState(REFRESH_MS / 1000)
+  const [replicas,    setReplicas]    = useState(null)
+  const [scaling,     setScaling]     = useState({})
 
   /* Apply / remove dark class on <html> */
   useEffect(() => {
@@ -38,18 +40,38 @@ export default function App() {
   }, [dark])
 
   const fetchAll = useCallback(async () => {
-    const [m, a, h] = await Promise.all([
+    const [m, a, h, rep] = await Promise.all([
       safeFetch('/api/metrics'),
       safeFetch('/api/alerts'),
       safeFetch('/api/health'),
+      safeFetch('/api/services/replicas'),
     ])
     if (m) setMetrics(m)
     if (a) setAlertData(a)
     if (h) setHealth(h)
+    if (rep) setReplicas(rep)
     setLastUpdated(new Date())
     setLoading(false)
     setCountdown(REFRESH_MS / 1000)
   }, [])
+
+  const handleToggleService = useCallback(async (key, currentlyOn) => {
+    setScaling(s => ({ ...s, [key]: true }))
+    try {
+      const r = await fetch(`/api/services/${key}/scale`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ replicas: currentlyOn ? 0 : 1 }),
+      })
+      if (r.ok) {
+        // Immediately update replica state for responsive UI
+        setReplicas(prev => ({ ...prev, [key]: currentlyOn ? 0 : 1 }))
+        // Refresh health after a short delay to let K8s react
+        setTimeout(fetchAll, 3000)
+      }
+    } catch { /* ignore */ }
+    setScaling(s => ({ ...s, [key]: false }))
+  }, [fetchAll])
 
   /* Initial fetch + polling */
   useEffect(() => {
@@ -79,7 +101,13 @@ export default function App() {
 
       <main className="p-4 space-y-4 max-w-screen-2xl mx-auto">
         {/* System status bar */}
-        <SystemStatus health={health} loading={loading} />
+        <SystemStatus
+          health={health}
+          loading={loading}
+          replicas={replicas}
+          onToggleService={handleToggleService}
+          scaling={scaling}
+        />
 
         {/* Stat cards */}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
