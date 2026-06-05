@@ -65,7 +65,7 @@ Container images      ──>   ML inference service    ──>   Prometheus/Gra
 - **Detectable via:** /proc/1/mem write rule (EMERGENCY), unshare/setns syscalls
 
 ### Profile E — ML Adversary (Research / Thesis Focus)
-- **Entry:** Crafts network traffic or syscall sequences designed to evade the ML model
+- **Entry:** Crafts network traffic with feature values designed to evade the ML model
 - **Goal:** Bypass the FT-Transformer classifier while performing a real attack
 - **Sophistication:** Very High. Requires knowledge of model internals
 - **Mitigation:** Multi-layer detection (Falco catches even evasion attempts);

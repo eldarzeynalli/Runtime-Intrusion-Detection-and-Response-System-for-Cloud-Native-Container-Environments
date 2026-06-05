@@ -12,8 +12,8 @@ framework for cloud-native container environments. It combines:
 
 - **Kernel-level eBPF syscall tracing** for zero-overhead observability
 - **Falco** behavioral rule engine with custom detection rules
-- **Fine-tuned transformer model** (DistilBERT via HuggingFace) for ML-based anomaly
-  classification on syscall/log sequences
+- **Fine-tuned FT-Transformer model** (PyTorch) for ML-based anomaly classification of
+  network traffic into 5 classes (normal / dos / probe / r2l / u2r) on the NSL-KDD dataset
 - **Kubernetes-native response engine** (Go) that autonomously isolates or terminates
   compromised pods
 - **Centralized logging and observability** via ELK Stack + Prometheus + Grafana
@@ -26,7 +26,7 @@ framework for cloud-native container environments. It combines:
 |--------------------|-----------------------------------|-----------------------------------------------|
 | eBPF Monitor       | libbpf / BCC (C + Python)         | Kernel-level syscall capture, ring buffer I/O |
 | Detection Engine   | Falco + YAML rules                | Rule-based behavioral anomaly detection       |
-| ML Classifier      | DistilBERT fine-tuned (HuggingFace) | Sequence-based anomaly classification       |
+| ML Classifier      | FT-Transformer fine-tuned (PyTorch) | 5-class network traffic classification (NSL-KDD) |
 | Response Engine    | Go + controller-runtime           | K8s-native automated response (isolate/kill)  |
 | Alert Forwarder    | Falcosidekick                     | Multi-sink alert routing                      |
 | Log Ingestion      | Elasticsearch + Logstash + Kibana | Centralized structured log storage/query      |

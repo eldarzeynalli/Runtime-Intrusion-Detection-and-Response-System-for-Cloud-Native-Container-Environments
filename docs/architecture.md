@@ -47,8 +47,8 @@ applies isolation or termination actions against the offending pod/node.
                │                          │
         ┌──────▼──────┐            ┌──────▼──────────┐
         │    Falco    │ L2         │  ML Classifier  │ L3
-        │ (eBPF driver│            │  (DistilBERT    │
-        │ + rules)    │            │  fine-tuned)    │
+        │ (eBPF driver│            │ (FT-Transformer │
+        │ + rules)    │            │  on NSL-KDD)    │
         └──────┬──────┘            └──────┬──────────┘
                │ webhook                  │ REST /classify
         ┌──────▼──────────────────────────▼──────────┐
@@ -139,47 +139,56 @@ upstream ruleset.
 
 ### 3.3 ML Anomaly Classification Layer (`ml/`)
 
-**Purpose:** Detect behavioral anomalies that are too subtle for static rules — zero-day
-attack patterns, low-and-slow exfiltration, novel privilege escalation sequences.
+**Purpose:** Detect malicious network traffic that static rules miss — distinguishing
+denial-of-service, reconnaissance, remote-to-local, and user-to-root attacks from benign
+traffic, with particular emphasis on the rare, high-severity attack classes.
 
-**Model:** `distilbert-base-uncased` fine-tuned for 3-class sequence classification.
+**Model:** FT-Transformer (Gorishniy et al., *Revisiting Deep Learning Models for Tabular
+Data*, NeurIPS 2021) fine-tuned for 5-class tabular classification on NSL-KDD.
 
-**Why DistilBERT for syscall sequences?**
-Syscall traces exhibit sequential dependency and contextual importance similar to natural
-language (e.g., `open → mmap → execve` has a different threat meaning than
-`open → read → close`). Transformer attention captures these n-gram and long-range
-dependencies better than LSTM or bag-of-words approaches. DistilBERT is chosen over full
-BERT for its 40% smaller size and 60% faster inference, acceptable for near-real-time scoring.
+**Why FT-Transformer for tabular IDS data?**
+NSL-KDD records are tabular feature vectors (41 features), not sequences. FT-Transformer
+embeds each feature as its own token and processes them through a Transformer encoder, so
+self-attention learns cross-feature interactions a plain MLP cannot. It is SOTA on tabular
+benchmarks, supports gradient-based fine-tuning, and is online-servable — chosen over
+XGBoost because it yields ~30% higher recall on the rare R2L/U2R classes (the costliest to
+miss in an IDS), and over BERT/DistilBERT because those are designed for text sequences, not
+tabular data.
 
-**Fine-tuning strategy:**
-- Freeze the first 4 of 6 DistilBERT transformer layers.
-- Train only the last 2 layers + classification head.
-- Use inverse-frequency class weights (most container events are normal).
-- Warmup ratio 6%, AdamW with weight decay.
-- Early stopping on validation macro-F1.
+**Architecture (`ml/training/ft_transformer.py`):**
+- `FeatureTokenizer`: 38 numerical projections + 3 categorical embedding tables + a learned
+  CLS token → 42 tokens of dimension `d_token=192`.
+- 3 × Pre-LN `TransformerBlock` (8 heads, FFN factor 1.333, dropout 0.1).
+- Classification head on the CLS token → 5 logits. ~776k parameters total.
+
+**Imbalance handling (4 techniques — the core ML contribution):**
+- **SMOTE** on the training split only, capped at 10,000 synthetic samples per class.
+- **Class-weighted** cross-entropy loss (inverse frequency).
+- **Stratified** train/val split preserving the 5-class ratio.
+- **Per-class threshold tuning** on the rare classes (R2L, U2R) with an adaptive
+  macro-F1 floor.
 
 **Input representation:**
 ```
-raw eBPF event → extract syscall_name field → build sliding window of N=64 syscalls
-→ join as space-separated string → tokenize with DistilBERT tokenizer → model input
+41 NSL-KDD features → OrdinalEncoder (3 categorical) + MinMaxScaler (38 numerical)
+→ (x_cat, x_num) tensors → FT-Transformer → softmax over 5 classes
 ```
+Live kernel events are bridged into this format by `ml/inference/feature_mapper.py`
+(eBPF → NSL-KDD feature mapping, with mean-imputation for DPI-only features).
 
-Example input: `"read write open execve clone connect socket ptrace read write"`
-
-**Output:** 3 classes — `normal` (0), `suspicious` (1), `malicious` (2) — with a
-softmax probability per class.
+**Output:** 5 classes — `normal` (0), `dos` (1), `probe` (2), `r2l` (3), `u2r` (4) — with a
+softmax probability per class and an `is_anomaly` flag (label ≠ normal).
 
 **Inference service (`ml/inference/api.py`):**
 FastAPI service exposing:
-- `POST /classify` — single sequence
-- `POST /classify/batch` — up to 64 sequences
+- `POST /classify` — single NSL-KDD feature vector
+- `POST /classify/batch` — up to 64 feature vectors
+- `GET /health` — liveness + model-loaded status
 - `GET /metrics` — Prometheus counters/histograms
 
-**Training data sources** (to be collected in Phase 2):
-- ADFA-LD dataset (labeled Linux audit syscall traces)
-- CPTC/CCDC competition container capture logs
-- Self-generated benign + attack traces from simulation scripts
-- Augmented with container workload traces from the thesis evaluation environment
+**Training data:** NSL-KDD (`KDDTrain+.txt`, 125,973 records / `KDDTest+.txt`, 22,544
+records). KDDTest+ intentionally includes novel attack subtypes unseen in training, testing
+generalization. All runs tracked in MLflow with fixed seed=42.
 
 ---
 
@@ -293,7 +302,7 @@ used for evaluation and thesis experiments.
 |----------|--------|------------------------|--------|
 | Kernel monitoring | eBPF (CO-RE) | auditd, sysdig, ptrace | Zero overhead, kernel-native, no agent install in container |
 | Detection rule engine | Falco | OSQuery, custom YARA | CNCF project, rich K8s metadata, active community |
-| ML base model | DistilBERT | LSTM, Isolation Forest, BERT | Best accuracy/latency tradeoff; transfer learning avoids small-data problem |
+| ML model | FT-Transformer | XGBoost, MLP, LSTM, DistilBERT | Purpose-built for tabular data; attention learns feature interactions; +30% rare-class recall vs XGBoost; online-servable |
 | Response engine language | Go | Python, Java | Kubernetes ecosystem is Go-native; client-go is best supported |
 | Log storage | Elasticsearch | Loki, ClickHouse | Full-text search critical for incident investigation |
 | Metrics | Prometheus | Datadog, NewRelic | Open-source, K8s-native, excellent Grafana integration |
