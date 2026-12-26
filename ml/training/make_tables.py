@@ -14,6 +14,7 @@ Statistics:
   * paired bootstrap 95% CI of the per-seed difference between two models
     on the same test samples (test-sampling variance)
   * exact McNemar test on per-sample correctness (two-sided)
+  * t-intervals for the 2x2 effects, plain and Bonferroni-corrected
 
 Usage:
     python ml/training/make_tables.py [--results ml/results]
@@ -219,10 +220,12 @@ def main() -> None:
 
     # --- Test set composition
     train_labels = set()
+    train_counts: Dict[str, int] = {}
     try:
         from dataset import load_nslkdd
         tr, _ = load_nslkdd(str(_PROJECT_ROOT / "ml" / "data" / "raw"))
-        train_labels = set(tr["label"].unique())
+        train_counts = tr["label"].value_counts().to_dict()
+        train_labels = set(train_counts)
     except Exception:
         pass
     raw = meta["raw_label"]
@@ -370,8 +373,10 @@ def main() -> None:
     if len(f_seeds) >= 2:
         from scipy import stats
         rows = []
-        for key, nice in (("f1_macro", "Macro-F1"), ("recall_r2l", "R2L recall (pp)"),
-                          ("recall_u2r", "U2R recall (pp)")):
+        f_metrics = (("f1_macro", "Macro-F1"), ("recall_r2l", "R2L recall (pp)"),
+                     ("recall_u2r", "U2R recall (pp)"))
+        n_cmp = 3 * len(f_metrics)  # three effects per metric
+        for key, nice in f_metrics:
             scale = 100 if key.startswith("recall") else 1
             v = {m: scale * np.array([per[(m, "tuned", "test+")][[s for s in seeds if (s, m) in runs].index(s)][key]
                                       for s in f_seeds]) for m in cells_2x2}
@@ -380,19 +385,73 @@ def main() -> None:
                        "Class weights (main effect)": ((both - s_only) + (w_only - none)) / 2,
                        "Interaction": (both - w_only) - (s_only - none)}
             for eff, d in effects.items():
-                half = float(stats.t.ppf(0.975, len(d) - 1) * d.std(ddof=1) / np.sqrt(len(d)))
+                se = d.std(ddof=1) / np.sqrt(len(d))
+                half = float(stats.t.ppf(0.975, len(d) - 1) * se)
+                half_b = float(stats.t.ppf(1 - 0.05 / (2 * n_cmp), len(d) - 1) * se)
                 mu = float(d.mean())
                 f = (lambda x: f"{x:+.1f}") if scale == 100 else (lambda x: f"{x:+.3f}")
-                rows.append([nice, eff, f"{f(mu)} [{f(mu - half)}, {f(mu + half)}]"] + [f(x) for x in d])
+                rows.append([nice, eff, f"{f(mu)} [{f(mu - half)}, {f(mu + half)}]",
+                             f"[{f(mu - half_b)}, {f(mu + half_b)}]",
+                             "yes" if abs(mu) > half_b else "no"] + [f(x) for x in d])
                 factorial_json.append({"metric": key, "effect": eff, "scale": scale, "seeds": f_seeds,
-                                       "per_seed": d.tolist(), "mean": mu, "ci95": [mu - half, mu + half]})
+                                       "per_seed": d.tolist(), "mean": mu, "ci95": [mu - half, mu + half],
+                                       "ci95_bonferroni": [mu - half_b, mu + half_b],
+                                       "n_comparisons": n_cmp})
         md.append("## Table I — Separate effects of SMOTE and class weights (2×2 design, KDDTest+)\n")
         md.append(f"FT-Transformer, validation-tuned thresholds, seeds {', '.join(map(str, f_seeds))} (n = {len(f_seeds)}). "
                   "Main effect = mean change from adding the technique, averaged over runs with and without the other one. "
                   "Interaction = how much the effect of SMOTE changes when class weights are also used "
                   "(0 = the two act independently). 95% CIs are t-intervals over the paired per-seed values, "
-                  "not corrected for multiple comparisons.\n")
-        md.append(md_table(["Metric", "Effect", "Mean [95% CI]"] + [f"Seed {s}" for s in f_seeds], rows))
+                  "not corrected for multiple comparisons. The Bonferroni interval corrects for the "
+                  f"{n_cmp} comparisons in this table (each at {100 * (1 - 0.05 / n_cmp):.2f}%); "
+                  "the next column says whether it excludes 0.\n")
+        md.append(md_table(["Metric", "Effect", "Mean [95% CI]", "Bonferroni CI", "Excludes 0"]
+                           + [f"Seed {s}" for s in f_seeds], rows))
+        md.append("")
+
+    # --- Recall on attack sub-types that do / do not occur in training
+    subtype_json = {}
+    sub_models = [m for m in ("ft_full", "xgb") if m in models]
+    if train_labels and sub_models:
+        known = np.isin(raw, list(train_labels))
+        preds = {m: [predict(runs[(s, m)], "tuned") for s in seeds if (s, m) in runs] for m in sub_models}
+
+        def rec(m, c, mask):  # recall in % per seed on the masked records of class c
+            return [100 * float((p[mask] == c).mean()) for p in preds[m]]
+
+        def pair(m, c, a, b):
+            return " / ".join(f"{np.mean(rec(m, c, k)):.1f}" if k.any() else "n/a" for k in (a, b))
+
+        rows = []
+        for c in range(1, NUM_CLASSES):
+            a, b = (y_test == c) & known, (y_test == c) & ~known
+            row = [CLASSES[c], f"{a.sum():,} / {b.sum():,}"] + [pair(m, c, a, b) for m in sub_models]
+            for m in sub_models:  # which part of the missed records is of an unseen sub-type
+                miss_b = np.mean([(p[b] != c).sum() for p in preds[m]])
+                miss = miss_b + np.mean([(p[a] != c).sum() for p in preds[m]])
+                row.append(f"{100 * miss_b / miss:.0f}" if miss else "n/a")
+            rows.append(row)
+            subtype_json[CLASSES[c]] = {
+                "n_known": int(a.sum()), "n_unseen": int(b.sum()),
+                **{f"{m}_{n}": rec(m, c, k) for m in sub_models
+                   for n, k in (("known", a), ("unseen", b)) if k.any()}}
+        md.append("## Table J — Recall on known and unseen attack sub-types (tuned thresholds, KDDTest+)\n")
+        md.append(f"Unseen = the sub-type does not occur in KDDTrain+. Mean over {ns} seeds. "
+                  "Share of misses = part of the missed records of the class that belong to unseen sub-types.\n")
+        md.append(md_table(["Class", "Records, known / unseen"]
+                           + [f"{NICE[m]} recall %, known / unseen" for m in sub_models]
+                           + [f"{NICE[m]} share of misses unseen %" for m in sub_models], rows))
+        md.append("")
+        r2l = CLASSES.index("r2l")
+        names, counts = np.unique(raw[(y_test == r2l) & known], return_counts=True)
+        rows = []
+        for i in np.argsort(-counts):
+            mask = (y_test == r2l) & (raw == names[i])
+            rows.append([str(names[i]), f"{counts[i]:,}", f"{train_counts[str(names[i])]:,}"]
+                        + [f"{np.mean(rec(m, r2l, mask)):.1f}" for m in sub_models])
+        md.append("Known R2L sub-types, by number of test records:\n")
+        md.append(md_table(["Sub-type", "Test records", "KDDTrain+ records"]
+                           + [f"{NICE[m]} recall %" for m in sub_models], rows))
         md.append("")
 
     # --- Learning curves (FT full), per seed
@@ -411,6 +470,7 @@ def main() -> None:
         "seeds": seeds,
         "metrics": {f"{m}|{sc}|{sub}": per[(m, sc, sub)] for (m, sc, sub) in per},
         "significance": sig_json, "factorial": factorial_json,
+        "subtypes": subtype_json,
     }
     with open(results / "summary.json", "w") as f:
         json.dump(summary, f, indent=1, default=float)

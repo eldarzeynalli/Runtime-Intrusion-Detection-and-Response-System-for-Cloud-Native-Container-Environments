@@ -105,19 +105,41 @@ Threshold columns are the validation-tuned thresholds (other classes stay at 0.5
 
 ## Table I — Separate effects of SMOTE and class weights (2×2 design, KDDTest+)
 
-FT-Transformer, validation-tuned thresholds, seeds 42, 43, 44, 45, 46 (n = 5). Main effect = mean change from adding the technique, averaged over runs with and without the other one. Interaction = how much the effect of SMOTE changes when class weights are also used (0 = the two act independently). 95% CIs are t-intervals over the paired per-seed values, not corrected for multiple comparisons.
+FT-Transformer, validation-tuned thresholds, seeds 42, 43, 44, 45, 46 (n = 5). Main effect = mean change from adding the technique, averaged over runs with and without the other one. Interaction = how much the effect of SMOTE changes when class weights are also used (0 = the two act independently). 95% CIs are t-intervals over the paired per-seed values, not corrected for multiple comparisons. The Bonferroni interval corrects for the 9 comparisons in this table (each at 99.44%); the next column says whether it excludes 0.
 
-| Metric | Effect | Mean [95% CI] | Seed 42 | Seed 43 | Seed 44 | Seed 45 | Seed 46 |
-|---|---|---|---|---|---|---|---|
-| Macro-F1 | SMOTE (main effect) | -0.002 [-0.013, +0.009] | -0.010 | +0.011 | -0.003 | +0.004 | -0.010 |
-| Macro-F1 | Class weights (main effect) | +0.043 [+0.016, +0.070] | +0.049 | +0.024 | +0.058 | +0.068 | +0.018 |
-| Macro-F1 | Interaction | -0.045 [-0.102, +0.012] | +0.017 | -0.022 | -0.090 | -0.091 | -0.039 |
-| R2L recall (pp) | SMOTE (main effect) | +1.8 [-4.2, +7.9] | +7.2 | +7.1 | -1.4 | -2.0 | -1.7 |
-| R2L recall (pp) | Class weights (main effect) | +8.0 [+4.0, +11.9] | +9.6 | +9.4 | +11.6 | +4.1 | +5.2 |
-| R2L recall (pp) | Interaction | -1.3 [-15.9, +13.4] | +14.0 | +0.3 | +5.0 | -15.1 | -10.7 |
-| U2R recall (pp) | SMOTE (main effect) | +6.0 [-3.0, +15.0] | -2.2 | +17.2 | +2.2 | +5.2 | +7.5 |
-| U2R recall (pp) | Class weights (main effect) | +11.3 [+0.3, +22.4] | +14.2 | +2.2 | +11.2 | +24.6 | +4.5 |
-| U2R recall (pp) | Interaction | -23.3 [-52.8, +6.2] | -22.4 | +4.5 | -58.2 | -31.3 | -9.0 |
+| Metric | Effect | Mean [95% CI] | Bonferroni CI | Excludes 0 | Seed 42 | Seed 43 | Seed 44 | Seed 45 | Seed 46 |
+|---|---|---|---|---|---|---|---|---|---|
+| Macro-F1 | SMOTE (main effect) | -0.002 [-0.013, +0.009] | [-0.023, +0.020] | no | -0.010 | +0.011 | -0.003 | +0.004 | -0.010 |
+| Macro-F1 | Class weights (main effect) | +0.043 [+0.016, +0.070] | [-0.009, +0.096] | no | +0.049 | +0.024 | +0.058 | +0.068 | +0.018 |
+| Macro-F1 | Interaction | -0.045 [-0.102, +0.012] | [-0.157, +0.067] | no | +0.017 | -0.022 | -0.090 | -0.091 | -0.039 |
+| R2L recall (pp) | SMOTE (main effect) | +1.8 [-4.2, +7.9] | [-10.0, +13.6] | no | +7.2 | +7.1 | -1.4 | -2.0 | -1.7 |
+| R2L recall (pp) | Class weights (main effect) | +8.0 [+4.0, +11.9] | [+0.2, +15.7] | yes | +9.6 | +9.4 | +11.6 | +4.1 | +5.2 |
+| R2L recall (pp) | Interaction | -1.3 [-15.9, +13.4] | [-29.9, +27.4] | no | +14.0 | +0.3 | +5.0 | -15.1 | -10.7 |
+| U2R recall (pp) | SMOTE (main effect) | +6.0 [-3.0, +15.0] | [-11.6, +23.6] | no | -2.2 | +17.2 | +2.2 | +5.2 | +7.5 |
+| U2R recall (pp) | Class weights (main effect) | +11.3 [+0.3, +22.4] | [-10.2, +32.9] | no | +14.2 | +2.2 | +11.2 | +24.6 | +4.5 |
+| U2R recall (pp) | Interaction | -23.3 [-52.8, +6.2] | [-81.1, +34.5] | no | -22.4 | +4.5 | -58.2 | -31.3 | -9.0 |
+
+## Table J — Recall on known and unseen attack sub-types (tuned thresholds, KDDTest+)
+
+Unseen = the sub-type does not occur in KDDTrain+. Mean over 5 seeds. Share of misses = part of the missed records of the class that belong to unseen sub-types.
+
+| Class | Records, known / unseen | FT-Transformer (full) recall %, known / unseen | XGBoost recall %, known / unseen | FT-Transformer (full) share of misses unseen % | XGBoost share of misses unseen % |
+|---|---|---|---|---|---|
+| dos | 5,741 / 1,719 | 99.0 / 27.2 | 99.4 / 10.5 | 96 | 98 |
+| probe | 1,106 / 1,315 | 92.6 / 41.9 | 100.0 / 52.7 | 90 | 100 |
+| r2l | 2,199 / 686 | 30.3 / 0.1 | 17.3 / 0.1 | 31 | 27 |
+| u2r | 37 / 30 | 38.4 / 31.3 | 30.3 / 37.3 | 47 | 42 |
+
+Known R2L sub-types, by number of test records:
+
+| Sub-type | Test records | KDDTrain+ records | FT-Transformer (full) recall % | XGBoost recall % |
+|---|---|---|---|---|
+| guess_passwd | 1,231 | 53 | 10.7 | 0.0 |
+| warezmaster | 944 | 20 | 56.1 | 40.1 |
+| multihop | 18 | 7 | 7.8 | 0.0 |
+| ftp_write | 3 | 8 | 33.3 | 20.0 |
+| phf | 2 | 4 | 50.0 | 50.0 |
+| imap | 1 | 11 | 40.0 | 0.0 |
 
 ## Table H — FT-Transformer (full) training history per seed
 
