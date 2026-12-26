@@ -1,0 +1,13 @@
+{
+  "model": "rf",
+  "seed": 42,
+  "train_seconds": 5.3,
+  "n_train": 126279,
+  "thresholds": [
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5
+  ]
+}

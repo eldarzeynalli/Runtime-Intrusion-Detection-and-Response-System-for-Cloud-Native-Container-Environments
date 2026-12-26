@@ -156,7 +156,24 @@ def train_ft_transformer(
     run_label:    str = "ft-transformer",
 ) -> Tuple[FTTransformer, Dict[str, float]]:
     """Train one FT-Transformer run. Returns (best_model, test_metrics)."""
+    model, _ = fit_ft_transformer(train_ds, val_ds, preprocessor, cfg, run_label)
+    return _evaluate_ft_on_test(model, val_ds, test_ds, cfg, run_label)
 
+
+def fit_ft_transformer(
+    train_ds:     NslKddDataset,
+    val_ds:       NslKddDataset,
+    preprocessor: NslKddPreprocessor,
+    cfg:          Dict[str, Any],
+    run_label:    str = "ft-transformer",
+) -> Tuple[FTTransformer, list]:
+    """
+    Train with early stopping on validation macro-F1. Never sees the test set.
+
+    Returns (best_model_on_cpu, history) where history is a list of
+    {"epoch", "train_loss", "val_f1_macro"} dicts.
+    """
+    log_to_mlflow = cfg.get("log_mlflow", True)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     log.info("Training FT-Transformer [%s] on %s", run_label, device)
 
@@ -193,7 +210,8 @@ def train_ft_transformer(
     )
     train_loader = DataLoader(
         train_ds, batch_size=cfg["batch_size"],
-        shuffle=True, num_workers=2, pin_memory=device.type == "cuda",
+        shuffle=True, num_workers=cfg.get("num_workers", 2),
+        pin_memory=device.type == "cuda",
     )
     scheduler = OneCycleLR(
         optimizer,
@@ -209,6 +227,7 @@ def train_ft_transformer(
     best_val_f1  = 0.0
     best_state   = None
     patience_ctr = 0
+    history: list = []
 
     for epoch in range(1, cfg["epochs"] + 1):
         # -- train --
@@ -231,10 +250,12 @@ def train_ft_transformer(
         # -- validate --
         val_f1, _ = _quick_eval(model, val_ds, device, cfg["batch_size"])
         log.info("Epoch %3d | loss=%.4f | val_macro_f1=%.4f", epoch, avg_loss, val_f1)
-        mlflow.log_metrics({
-            f"{run_label}/train_loss":   avg_loss,
-            f"{run_label}/val_f1_macro": val_f1,
-        }, step=epoch)
+        history.append({"epoch": epoch, "train_loss": avg_loss, "val_f1_macro": val_f1})
+        if log_to_mlflow:
+            mlflow.log_metrics({
+                f"{run_label}/train_loss":   avg_loss,
+                f"{run_label}/val_f1_macro": val_f1,
+            }, step=epoch)
 
         # -- early stopping --
         if val_f1 > best_val_f1:
@@ -252,14 +273,31 @@ def train_ft_transformer(
     if best_state:
         model.load_state_dict(best_state)
     model.to("cpu")
+    return model, history
 
-    # -- test evaluation --
+
+def _evaluate_ft_on_test(
+    model:     FTTransformer,
+    val_ds:    NslKddDataset,
+    test_ds:   NslKddDataset,
+    cfg:       Dict[str, Any],
+    run_label: str,
+) -> Tuple[FTTransformer, Dict[str, float]]:
+    # -- threshold tuning on the VALIDATION split only --
+    # Thresholds are chosen on validation predictions and then frozen; the
+    # test set is only ever used for the final, one-shot evaluation.
+    thresholds = np.full(NUM_CLASSES, 0.5)
+    if cfg["use_threshold_tune"]:
+        _, val_proba = _predict(model, val_ds, torch.device("cpu"), cfg["batch_size"])
+        thresholds = tune_thresholds(val_ds.y.numpy(), val_proba)
+    model.thresholds_ = thresholds  # picked up by main() for deployment
+
+    # -- test evaluation (one shot, frozen thresholds) --
     y_pred, y_proba = _predict(model, test_ds, torch.device("cpu"), cfg["batch_size"])
     y_true = test_ds.y.numpy()
 
     if cfg["use_threshold_tune"]:
-        thresholds = tune_thresholds(y_true, y_proba)
-        y_pred     = _apply_thresholds(y_proba, thresholds)
+        y_pred = _apply_thresholds(y_proba, thresholds)
 
     test_metrics = evaluate_predictions(y_true, y_pred, y_proba, label=run_label)
     plot_confusion_matrix(
@@ -301,7 +339,8 @@ def train_xgboost(
         eval_metric="mlogloss", random_state=cfg["seed"], n_jobs=-1,
         tree_method="hist",
     )
-    clf.fit(X_tr, y_tr, sample_weight=sw, eval_set=[(X_te, y_te)], verbose=100)
+    # No eval_set: the test set must not be observed during fitting.
+    clf.fit(X_tr, y_tr, sample_weight=sw)
 
     y_pred  = clf.predict(X_te)
     y_proba = clf.predict_proba(X_te)
@@ -414,6 +453,8 @@ def main():
         ablation["FT-Transformer (full)"] = full_m
         os.makedirs(cfg["output_dir"], exist_ok=True)
         torch.save(model.state_dict(), os.path.join(cfg["output_dir"], "ft_transformer.pt"))
+        # Validation-tuned thresholds, loaded by ml/inference/classifier.py
+        np.save(os.path.join(cfg["output_dir"], "thresholds.npy"), model.thresholds_)
 
         # Save hyperparameters so classifier.py can rebuild the exact architecture
         import json as _json

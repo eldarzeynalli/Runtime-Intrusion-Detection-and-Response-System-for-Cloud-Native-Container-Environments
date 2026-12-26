@@ -180,63 +180,49 @@ def tune_thresholds(
     y_true:    np.ndarray,
     y_proba:   np.ndarray,
     target_classes: Optional[List[int]] = None,
-    threshold_range: Tuple[float, float] = (0.1, 0.9),
-    n_steps: int = 17,
+    threshold_range: Tuple[float, float] = (0.05, 0.5),
+    n_steps: int = 10,
+    beta: float = 2.0,
 ) -> np.ndarray:
     """
-    Find per-class decision thresholds that maximise recall on rare classes
-    while keeping overall macro-F1 above 0.80.
+    Choose a decision threshold for each rare class (default R2L, U2R) that
+    maximises that class's F-beta score on the given predictions.
 
-    A sample is assigned to class c if proba[c] > threshold[c]
-    (ties broken by highest probability).
+    beta = 2 weights recall twice as much as precision, encoding the
+    security assumption that a missed attack costs more than a false alarm.
+    Classes are tuned one after another (R2L, then U2R), each with the
+    previously chosen thresholds fixed. Other classes keep 0.5. Ties are
+    broken towards the higher (more conservative) threshold.
 
-    Args:
-        y_true         : ground-truth labels
-        y_proba        : predicted probabilities (N, C)
-        target_classes : class indices to tune (default: [3, 4] for R2L, U2R)
-        threshold_range: search range for each threshold
-        n_steps        : number of threshold candidates per class
+    The grid stops at 0.5 because _apply_thresholds falls back to argmax:
+    a threshold above 0.5 has (almost) no effect, so thresholds can only
+    be lowered. A result of 0.5 means "tuning does not help this class".
 
-    Returns:
-        thresholds: np.ndarray of shape (C,) — optimal threshold per class
+    MUST be called on validation predictions only -- never on the test set.
     """
+    from sklearn.metrics import fbeta_score
+
     if target_classes is None:
         target_classes = [3, 4]  # R2L, U2R
 
-    thresholds = np.full(NUM_CLASSES, 0.5)  # default
+    thresholds = np.full(NUM_CLASSES, 0.5)
     grid = np.linspace(threshold_range[0], threshold_range[1], n_steps)
 
-    # Adaptive constraint: allow macro-F1 to drop by at most 5% relative
-    # from the argmax baseline (handles datasets where macro-F1 < 0.70)
-    baseline_pred = np.argmax(y_proba, axis=1)
-    baseline_f1   = f1_score(y_true, baseline_pred, average="macro", zero_division=0)
-    min_f1        = max(baseline_f1 * 0.95, baseline_f1 - 0.05)
-
     for cls in target_classes:
-        best_recall = 0.0
-        best_thresh = 0.5
-        cls_mask = (y_true == cls)
-
-        for t in grid:
+        best_score, best_thresh = -1.0, 0.5
+        for t in grid[::-1]:  # high -> low, so ties keep the higher threshold
             t_arr = thresholds.copy()
             t_arr[cls] = t
             y_pred = _apply_thresholds(y_proba, t_arr)
-
-            recall_cls = (
-                np.sum((y_pred == cls) & cls_mask) /
-                max(np.sum(cls_mask), 1)
+            score = fbeta_score(
+                (y_true == cls), (y_pred == cls), beta=beta, zero_division=0
             )
-            macro_f1 = f1_score(y_true, y_pred, average="macro", zero_division=0)
-
-            if recall_cls > best_recall and macro_f1 >= min_f1:
-                best_recall = recall_cls
-                best_thresh = t
-
+            if score > best_score:
+                best_score, best_thresh = score, t
         thresholds[cls] = best_thresh
-        label = ID2LABEL[cls]
         print(
-            f"Threshold tuning [{label}]: "
-            f"threshold={best_thresh:.2f}  recall={best_recall:.4f}"
+            f"Threshold tuning [{ID2LABEL[cls]}]: "
+            f"threshold={best_thresh:.2f}  F{beta:g}={best_score:.4f}"
         )
 
     return thresholds
