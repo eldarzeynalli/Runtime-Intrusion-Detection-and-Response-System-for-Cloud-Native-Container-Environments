@@ -15,7 +15,7 @@ global:
 falco:
   enabled: true
   driver:
-    kind: ebpf
+    kind: modern_ebpf   # the legacy "ebpf" driver was removed in Falco 0.44
   customRules:
     custom_rules.yaml: |
       # Mounted from falco/rules/custom_rules.yaml via ConfigMap

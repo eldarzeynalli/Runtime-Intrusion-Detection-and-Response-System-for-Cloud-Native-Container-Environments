@@ -25,9 +25,10 @@ bootstrap-k8s: ## Spin up minikube cluster and install Falco via Helm
 	kubectl create namespace $(NAMESPACE) --dry-run=client -o yaml | kubectl apply -f -
 	helm repo add falcosecurity https://falcosecurity.github.io/charts
 	helm repo update
-	helm upgrade --install falco falcosecurity/falco \
-	  --namespace falco --create-namespace \
-	  --values k8s/helm/ids-system/values.yaml
+	helm upgrade --install falco falcosecurity/falco --version 9.2.2 \
+	  --namespace $(NAMESPACE) \
+	  -f k8s/helm/falco-values.yaml \
+	  --wait --timeout 5m
 
 deploy: ## Deploy all components to the cluster
 	kubectl apply -f k8s/manifests/namespace.yaml

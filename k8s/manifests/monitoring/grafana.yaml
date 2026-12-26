@@ -143,7 +143,7 @@ data:
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "fieldConfig": { "defaults": { "color": { "mode": "thresholds" }, "mappings": [{ "options": { "0": { "text": "DOWN", "color": "red" }, "1": { "text": "UP", "color": "green" } }, "type": "value" }], "thresholds": { "mode": "absolute", "steps": [{ "color": "red" }, { "color": "green", "value": 1 }] } } },
-          "gridPos": { "h": 4, "w": 8, "x": 0, "y": 15 },
+          "gridPos": { "h": 4, "w": 6, "x": 0, "y": 15 },
           "id": 7,
           "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background", "textMode": "auto" },
           "title": "ML Service Status",
@@ -153,12 +153,32 @@ data:
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "fieldConfig": { "defaults": { "color": { "mode": "thresholds" }, "mappings": [{ "options": { "0": { "text": "DOWN", "color": "red" }, "1": { "text": "UP", "color": "green" } }, "type": "value" }], "thresholds": { "mode": "absolute", "steps": [{ "color": "red" }, { "color": "green", "value": 1 }] } } },
-          "gridPos": { "h": 4, "w": 8, "x": 8, "y": 15 },
+          "gridPos": { "h": 4, "w": 6, "x": 6, "y": 15 },
           "id": 8,
           "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background", "textMode": "auto" },
           "title": "Response Engine Status",
           "type": "stat",
           "targets": [{ "datasource": { "type": "prometheus", "uid": "prometheus" }, "expr": "up{job=\"ids-response-engine\"}", "legendFormat": "Response Engine" }]
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "fieldConfig": { "defaults": { "color": { "mode": "thresholds" }, "mappings": [{ "options": { "0": { "text": "DOWN", "color": "red" }, "1": { "text": "UP", "color": "green" } }, "type": "value" }], "thresholds": { "mode": "absolute", "steps": [{ "color": "red" }, { "color": "green", "value": 1 }] } } },
+          "gridPos": { "h": 4, "w": 6, "x": 12, "y": 15 },
+          "id": 9,
+          "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background", "textMode": "auto" },
+          "title": "Falco Status",
+          "type": "stat",
+          "targets": [{ "datasource": { "type": "prometheus", "uid": "prometheus" }, "expr": "min(up{job=\"falco\"}) or vector(0)", "legendFormat": "Falco" }]
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "fieldConfig": { "defaults": { "color": { "mode": "thresholds" }, "mappings": [{ "options": { "0": { "text": "DOWN", "color": "red" }, "1": { "text": "UP", "color": "green" } }, "type": "value" }], "thresholds": { "mode": "absolute", "steps": [{ "color": "red" }, { "color": "green", "value": 1 }] } } },
+          "gridPos": { "h": 4, "w": 6, "x": 18, "y": 15 },
+          "id": 10,
+          "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background", "textMode": "auto" },
+          "title": "Falcosidekick Status",
+          "type": "stat",
+          "targets": [{ "datasource": { "type": "prometheus", "uid": "prometheus" }, "expr": "up{job=\"falcosidekick\"}", "legendFormat": "Falcosidekick" }]
         }
       ],
       "refresh": "10s",
@@ -180,6 +200,9 @@ data:
   rules.yaml: |
     apiVersion: 1
 
+    # In each rule, B must name its input ("expression: A"). Without it Grafana
+    # cannot evaluate the rule and, by default, fires the alert permanently.
+    # "execErrState: Error" reports such faults as DatasourceError instead.
     groups:
       # -----------------------------------------------------------------------
       # Group 1: Service Health — fires if a core IDS service goes down
@@ -206,6 +229,7 @@ data:
                 model:
                   refId: B
                   type: threshold
+                  expression: A
                   datasource: { type: __expr__, uid: __expr__ }
                   conditions:
                     - type: query
@@ -214,6 +238,7 @@ data:
                       query: { params: [A] }
                       reducer: { type: last }
             for: 1m
+            execErrState: Error
             labels: { severity: critical, component: ml-service }
             annotations:
               summary: "ML inference service is not reachable"
@@ -235,6 +260,7 @@ data:
                 model:
                   refId: B
                   type: threshold
+                  expression: A
                   datasource: { type: __expr__, uid: __expr__ }
                   conditions:
                     - type: query
@@ -243,6 +269,7 @@ data:
                       query: { params: [A] }
                       reducer: { type: last }
             for: 1m
+            execErrState: Error
             labels: { severity: critical, component: response-engine }
             annotations:
               summary: "Response engine is not reachable"
@@ -264,6 +291,7 @@ data:
                 model:
                   refId: B
                   type: threshold
+                  expression: A
                   datasource: { type: __expr__, uid: __expr__ }
                   conditions:
                     - type: query
@@ -272,10 +300,111 @@ data:
                       query: { params: [A] }
                       reducer: { type: last }
             for: 0s
+            execErrState: Error
             labels: { severity: warning, component: response-engine }
             annotations:
               summary: "Response engine has processing errors"
               description: "The IDS response engine reported errors. Check engine logs immediately."
+
+          # "or vector(0)" makes this fire when no Falco pod exists at all: in that
+          # case Prometheus has no target, so `up` would be missing instead of 0.
+          - uid: ids-alert-falco-down
+            title: "[IDS] Falco Down"
+            condition: B
+            data:
+              - refId: A
+                relativeTimeRange: { from: 600, to: 0 }
+                datasourceUid: prometheus
+                model:
+                  expr: 'min(up{job="falco"}) or vector(0)'
+                  refId: A
+                  instant: true
+              - refId: B
+                datasourceUid: __expr__
+                model:
+                  refId: B
+                  type: threshold
+                  expression: A
+                  datasource: { type: __expr__, uid: __expr__ }
+                  conditions:
+                    - type: query
+                      evaluator: { params: [1], type: lt }
+                      operator: { type: and }
+                      query: { params: [A] }
+                      reducer: { type: last }
+            for: 1m
+            execErrState: Error
+            noDataState: NoData
+            labels: { severity: critical, component: falco }
+            annotations:
+              summary: "Falco is not reachable"
+              description: "At least one Falco pod is DOWN, or none exists, for >1 min. Runtime attacks may go undetected."
+
+          # Falco runs but its kernel event counter is flat. No data means Falco is
+          # down, which the rule above reports, so it is not an alert here.
+          - uid: ids-alert-falco-blind
+            title: "[IDS] Falco Receives No Events"
+            condition: B
+            data:
+              - refId: A
+                relativeTimeRange: { from: 600, to: 0 }
+                datasourceUid: prometheus
+                model:
+                  expr: 'rate(falcosecurity_scap_n_evts_total{job="falco"}[5m]) == bool 0'
+                  refId: A
+                  instant: true
+              - refId: B
+                datasourceUid: __expr__
+                model:
+                  refId: B
+                  type: threshold
+                  expression: A
+                  datasource: { type: __expr__, uid: __expr__ }
+                  conditions:
+                    - type: query
+                      evaluator: { params: [0], type: gt }
+                      operator: { type: and }
+                      query: { params: [A] }
+                      reducer: { type: last }
+            for: 2m
+            execErrState: Error
+            noDataState: OK
+            labels: { severity: critical, component: falco }
+            annotations:
+              summary: "Falco is running but receives no kernel events"
+              description: "Falco has seen no kernel events for >5 min, so it cannot detect anything. Check the Falco driver."
+
+          - uid: ids-alert-falcosidekick-down
+            title: "[IDS] Falcosidekick Down"
+            condition: B
+            data:
+              - refId: A
+                relativeTimeRange: { from: 600, to: 0 }
+                datasourceUid: prometheus
+                model:
+                  expr: 'up{job="falcosidekick"}'
+                  refId: A
+                  instant: true
+              - refId: B
+                datasourceUid: __expr__
+                model:
+                  refId: B
+                  type: threshold
+                  expression: A
+                  datasource: { type: __expr__, uid: __expr__ }
+                  conditions:
+                    - type: query
+                      evaluator: { params: [1], type: lt }
+                      operator: { type: and }
+                      query: { params: [A] }
+                      reducer: { type: last }
+            for: 1m
+            execErrState: Error
+            noDataState: NoData
+            labels: { severity: critical, component: falcosidekick }
+            annotations:
+              summary: "Falcosidekick is not reachable"
+              description: "Falcosidekick has been DOWN for >1 min. Falco alerts do not reach the response engine."
 
       # -----------------------------------------------------------------------
       # Group 2: Threat Detection — fires when attack patterns emerge
@@ -302,6 +431,7 @@ data:
                 model:
                   refId: B
                   type: threshold
+                  expression: A
                   datasource: { type: __expr__, uid: __expr__ }
                   conditions:
                     - type: query
@@ -310,6 +440,7 @@ data:
                       query: { params: [A] }
                       reducer: { type: last }
             for: 2m
+            execErrState: Error
             labels: { severity: critical, component: ids }
             annotations:
               summary: "Sustained attack rate detected (>3 alerts/min)"
@@ -331,6 +462,7 @@ data:
                 model:
                   refId: B
                   type: threshold
+                  expression: A
                   datasource: { type: __expr__, uid: __expr__ }
                   conditions:
                     - type: query
@@ -339,6 +471,7 @@ data:
                       query: { params: [A] }
                       reducer: { type: last }
             for: 0s
+            execErrState: Error
             labels: { severity: warning, component: ml-service }
             annotations:
               summary: "ML anomaly spike: >5 anomalies in 5 min"

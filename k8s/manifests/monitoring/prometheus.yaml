@@ -13,8 +13,9 @@ data:
       external_labels:
         cluster: 'ids-cluster'
 
+    # The ConfigMap is mounted at /etc/prometheus, so its rules.yaml key lands here.
     rule_files:
-      - /etc/prometheus/rules/*.yaml
+      - /etc/prometheus/rules.yaml
 
     alerting:
       alertmanagers:
@@ -38,8 +39,32 @@ data:
 
       - job_name: 'falcosidekick'
         static_configs:
-          - targets: ['falcosidekick:2801']
+          # Service created by the Falco chart for the release "falco"
+          - targets: ['falco-falcosidekick:2801']
         metrics_path: /metrics
+
+      # Falco itself: one target per DaemonSet pod, i.e. per node.
+      # Needs metrics.enabled=true, see k8s/helm/falco-values.yaml.
+      - job_name: 'falco'
+        kubernetes_sd_configs:
+          - role: pod
+            namespaces:
+              names: ['ids-system']
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_pod_label_app_kubernetes_io_name, __meta_kubernetes_pod_container_name]
+            action: keep
+            regex: falco;falco
+          - source_labels: [__meta_kubernetes_pod_ip]
+            action: replace
+            regex: (.+)
+            replacement: $1:8765
+            target_label: __address__
+          - source_labels: [__meta_kubernetes_pod_node_name]
+            action: replace
+            target_label: node
+          - source_labels: [__meta_kubernetes_pod_name]
+            action: replace
+            target_label: pod
 
       - job_name: 'kubernetes-pods'
         kubernetes_sd_configs:
@@ -66,7 +91,7 @@ data:
         rules:
           # Alert when IDS detects more than 5 anomalies/min
           - alert: IDSHighAnomalyRate
-            expr: rate(ids_alerts_total{source="ml"}[1m]) > 5
+            expr: increase(ids_alerts_total{source="ml"}[1m]) > 5
             for: 1m
             labels:
               severity: warning
@@ -93,6 +118,38 @@ data:
             annotations:
               summary: "IDS ML service is down"
               description: "ML inference service has been unreachable for >30s"
+
+          # Alert when Falco is down on any node. "or vector(0)" also covers the
+          # case where no Falco pod exists, which leaves no `up` series at all.
+          - alert: IDSFalcoDown
+            expr: (min(up{job="falco"}) or vector(0)) == 0
+            for: 1m
+            labels:
+              severity: critical
+            annotations:
+              summary: "Falco is down"
+              description: "At least one Falco pod is unreachable, or none exists, for >1 min. Runtime attacks may go undetected."
+
+          # Alert when Falco runs but receives no kernel events. A live node always
+          # makes system calls, so a flat counter means Falco is blind.
+          - alert: IDSFalcoBlind
+            expr: rate(falcosecurity_scap_n_evts_total{job="falco"}[5m]) == 0
+            for: 2m
+            labels:
+              severity: critical
+            annotations:
+              summary: "Falco receives no kernel events"
+              description: "Falco on {{ $labels.node }} is reachable but has seen no kernel events for >5 min."
+
+          # Alert when the Falco -> response engine forwarder is down
+          - alert: IDSFalcosidekickDown
+            expr: up{job="falcosidekick"} == 0
+            for: 1m
+            labels:
+              severity: critical
+            annotations:
+              summary: "Falcosidekick is down"
+              description: "Falcosidekick has been unreachable for >1 min. Falco alerts do not reach the response engine."
 ---
 # RBAC for Prometheus pod discovery
 apiVersion: v1

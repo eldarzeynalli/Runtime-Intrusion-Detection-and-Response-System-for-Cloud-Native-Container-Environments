@@ -5,6 +5,9 @@ metadata:
   name: ids-system
   labels:
     app.kubernetes.io/part-of: ids-system
-    pod-security.kubernetes.io/enforce: restricted
+    # Test cluster only. Falco needs privileged pods, so nothing is blocked here;
+    # violations of "restricted" still give warnings (and audit entries, if auditing is on).
+    # In production, run Falco in its own namespace and enforce "restricted" on this one.
+    pod-security.kubernetes.io/enforce: privileged
     pod-security.kubernetes.io/audit: restricted
     pod-security.kubernetes.io/warn: restricted

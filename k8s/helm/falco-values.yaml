@@ -1,0 +1,28 @@
+# k8s/helm/falco-values.yaml
+# ============================================================
+# Values for the upstream Falco chart, as used with the IDS.
+#
+# Install or upgrade (the release MUST be called "falco" and live in
+# ids-system: Prometheus finds the pods and Falcosidekick by these names):
+#
+#   helm upgrade --install falco falcosecurity/falco --version 9.2.2 \
+#     --namespace ids-system -f k8s/helm/falco-values.yaml
+#
+# Keep the version at 9.2.1 or later (Falco >= 0.45.1). In older versions,
+# scraping /metrics while events are processed could crash Falco:
+# https://github.com/falcosecurity/falco/pull/4022
+# ============================================================
+
+driver:
+  kind: modern_ebpf          # needs kernel >= 5.8 with BTF
+
+# Serves Prometheus metrics at :8765/metrics on every Falco pod.
+metrics:
+  enabled: true
+
+falcosidekick:
+  enabled: true
+  config:
+    webhook:
+      address: "http://ids-response-engine:9000/webhook/falco"
+      minimumpriority: "warning"
