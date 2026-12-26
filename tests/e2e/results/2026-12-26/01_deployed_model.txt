@@ -1,0 +1,9 @@
+$ python tests/e2e/verify_deployed_model.py   (service port-forwarded to localhost:8098; Falco, monitoring and logging not yet installed)
+Loaded NSL-KDD: 125,973 train | 22,544 test
+client Windows-11-10.0.26300-SP0, 2026-12-26 05:42:39
+records 3267  per class [800, 800, 800, 800, 67]
+largest probability difference 2.74e-06
+same label as argmax of saved probabilities: 3267/3267
+/classify: n=833 round trip p50=15.2 p95=35.4 p99=42.7 ms; service time mean=8.0 ms
+/classify/batch: n=40 round trip p50=374.0 p95=429.7 p99=480.7 ms; service time mean=360.2 ms
+RESULT: MATCH

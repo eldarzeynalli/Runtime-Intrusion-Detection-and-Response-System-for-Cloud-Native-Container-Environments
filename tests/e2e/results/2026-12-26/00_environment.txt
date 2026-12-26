@@ -1,0 +1,18 @@
+Recorded 2026-12-26 05:43:41 CEST
+minikube v1.39.0
+cluster: minikube start --driver=docker --kubernetes-version=v1.35.1 --memory=6144 --cpus=4
+NAME       STATUS   ROLES           AGE     VERSION   INTERNAL-IP    EXTERNAL-IP   OS-IMAGE                         KERNEL-VERSION                      CONTAINER-RUNTIME
+minikube   Ready    control-plane   2m13s   v1.35.1   192.168.49.2   <none>        Debian GNU/Linux 12 (bookworm)   6.18.58.1-microsoft-standard-WSL2   containerd://2.3.4
+kubectl v1.36.1 (bundled with Docker Desktop) for the recorded tests; v1.38.0 also installed
+helm v4.3.3+gcd79a89
+docker client 29.10.2 server 29.10.2 (Docker Desktop 4.103.0 (249122))
+Docker Desktop 4.103.0, WSL 3.0.5.0
+ids-ml:latest 3dcdb71265cc 2.27GB
+ids-response-engine:latest 59d4690f7e7d 48.9MB
+gcr.io/k8s-minikube/kicbase:v0.0.51 146cd636030e 1.89GB
+gcr.io/k8s-minikube/kicbase:<none> 4a1c825b6147 1.89GB
+model sha256 478db137abf8edfd51340a11572627c3476cc526bd822700c009bf8930a73d61 *ml/models/fine_tuned/ft_transformer.pt
+git 8f8ecd7 plus uncommitted changes (recorded as 975157d; the commit message was edited later, the content is the same)
+
+NAME         STATUS   AGE   LABELS
+ids-system   Active   85s   app.kubernetes.io/managed-by=Helm,app.kubernetes.io/part-of=ids-system,helm.sh/chart=ids-system-0.1.0,kubernetes.io/metadata.name=ids-system,name=ids-system
