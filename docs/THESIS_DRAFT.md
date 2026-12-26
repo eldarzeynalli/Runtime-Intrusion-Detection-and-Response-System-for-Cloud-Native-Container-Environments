@@ -30,7 +30,12 @@ The system is deployed on a single-node Kubernetes cluster (minikube) and exerci
 10. Discussion
 11. Conclusion and Future Work
 12. References
-13. Appendices
+
+Appendix A: Falco Rule Listing
+
+Appendix B: Model Hyperparameters
+
+Appendix C: Key Kubernetes Resources
 
 ---
 
@@ -974,7 +979,7 @@ Grafana 10.4.0 provisions the IDS Overview dashboard (`uid: ids-overview`) from 
 | | Falco Status | Stat | `min(up{job="falco"}) or vector(0)` |
 | | Falcosidekick Status | Stat | `up{job="falcosidekick"}` |
 
-All alert counters are kept by the response engine. "ML Anomalies Detected" therefore counts the ML alerts that the engine received at `/webhook/ml`, which only the demonstration scripts send (Section 3.4), not the classifications made by the ML service. The ML service's own counters (`ids_ml_anomalies_total` and the latency histogram, Section 6.8) are scraped but not shown on the dashboard. The dashboard of the demonstration had eight panels; the Falco and Falcosidekick status panels were added afterwards. Earlier drafts of this thesis also listed panels for the median and 99th-percentile inference latency and for predictions by class. These panels do not exist in the repository.
+All alert counters are kept by the response engine. "ML Anomalies Detected" therefore counts the ML alerts that the engine received at `/webhook/ml`, which only the demonstration scripts send (Section 3.4), not the classifications made by the ML service. The ML service's own counters (`ids_ml_anomalies_total` and the latency histogram, Section 6.8) are scraped but not shown on the dashboard. The dashboard of the demonstration had eight panels; the Falco and Falcosidekick status panels were added afterwards.
 
 ### 8.3 Grafana Alert Rules
 
@@ -1062,7 +1067,7 @@ output {
 
 **Software (ML experiments)**: Python 3.12.10, PyTorch 2.2.2 (CPU build), scikit-learn 1.4.2, XGBoost 2.0.3 and imbalanced-learn 0.12.2.
 
-**Software (demonstration)**: The project notes record the output of `minikube start`: Kubernetes v1.35.1, with Docker 29.2.1 as the container runtime inside the minikube node. minikube ran with the Docker driver on Docker Desktop with the WSL 2 back-end. The response engine was built in the `golang:1.22-alpine` image and the inference service in `python:3.11-slim`. The versions of minikube, Helm and Docker Desktop used in the demonstration were not recorded, and they can no longer be read from the machine, whose Windows installation was replaced after the demonstration. An earlier draft gave minikube v1.32.0, which cannot be correct: that release supports Kubernetes only up to v1.28.3, and support for v1.35.1 was added in minikube v1.38.1 [Kubernetes Authors, n.d.]. The versions of the cluster test of 26 December 2026 were recorded in full and are given below.
+**Software (demonstration)**: The project notes record the output of `minikube start`: Kubernetes v1.35.1, with Docker 29.2.1 as the container runtime inside the minikube node. minikube ran with the Docker driver on Docker Desktop with the WSL 2 back-end. The response engine was built in the `golang:1.22-alpine` image and the inference service in `python:3.11-slim`. The versions of minikube, Helm and Docker Desktop used in the demonstration were not recorded, and they can no longer be read from the machine, whose Windows installation was replaced after the demonstration. The versions of the cluster test of 26 December 2026 were recorded in full and are given below.
 
 **Software (cluster test, 26 December 2026)**: minikube v1.39.0, Kubernetes v1.35.1 with containerd 2.3.4 as the container runtime in the node, WSL 2 kernel 6.18.58.1, Docker Desktop 4.103.0 (Docker 29.10.2), Helm v4.3.3, kubectl v1.36.1 and Falco 0.45.2. The repository was at commit `8f8ecd7` with uncommitted changes. These versions were recorded at the time of the test (`00_environment.txt` in `tests/e2e/results/2026-12-26/`).
 
@@ -1326,7 +1331,7 @@ After the restart, every alert cleared, the Prometheus alerts 31 to 41 seconds a
 | `/classify` (one vector) | 833 | 15.2 ms | 35.4 ms | 42.7 ms | 8.0 ms |
 | `/classify/batch` (64 vectors) | 40 | 374.0 ms | 429.7 ms | 480.7 ms | 360.2 ms |
 
-These figures are slower than the ones given in earlier drafts of this thesis (a median of 4.2 ms and a 99th percentile of 11.0 ms for single requests). Those figures have no recorded source and were interpolated from the service's coarse latency histogram, so the two sets cannot be compared directly, and they are not reported here. The difference between the round trip and the service time includes HTTP handling and the port-forward, a hop that a client inside the cluster would not have. The cause of the tail latency was not investigated. Even so, a single classification takes well under the 2-second window over which NSL-KDD's time-based features are aggregated, so per-request inference would not be the bottleneck of a live pipeline.
+The difference between the round trip and the service time includes HTTP handling and the port-forward, a hop that a client inside the cluster would not have. The cause of the tail latency was not investigated. Even so, a single classification takes well under the 2-second window over which NSL-KDD's time-based features are aggregated, so per-request inference would not be the bottleneck of a live pipeline.
 
 **Batch inference**: The `/classify/batch` endpoint accepts up to 64 vectors. The current implementation preprocesses them together but calls the model separately for each vector. Batching therefore spreads the cost of preprocessing and HTTP handling over the batch, but not the cost of the forward pass. The measurement agrees with this: a batch of 64 took 360.2 ms of service time, about 5.6 ms per vector, compared with 8.0 ms for a single request. Passing the whole batch through the model in one call would be a simple improvement.
 
@@ -1550,8 +1555,6 @@ Khraisat, A., Gondal, I., Vamplew, P., & Kamruzzaman, J. (2019). Survey of intru
 KubeArmor. (n.d.). *KubeArmor* [Computer software]. GitHub. Retrieved December 26, 2026, from https://github.com/kubearmor/KubeArmor
 
 Kubernetes. (n.d.). *Pod security policies* [Documentation]. Retrieved December 26, 2026, from https://kubernetes.io/docs/concepts/security/pod-security-policy/
-
-Kubernetes Authors. (n.d.). *minikube releases* [Release notes; v1.32.0, 2023-11-08: default and newest Kubernetes v1.28.3; v1.38.1, 2026-02-19: support for Kubernetes v1.35.1]. GitHub. Retrieved December 26, 2026, from https://github.com/kubernetes/minikube/releases
 
 Kubescape. (n.d.). *Kubescape node agent* [Computer software]. GitHub. Retrieved December 26, 2026, from https://github.com/kubescape/node-agent
 
@@ -1897,6 +1900,3 @@ helm install ids-system k8s/helm/ids-system \
   --create-namespace --namespace ids-system
 ```
 
----
-
-*Approximate word count: 12,500 words. Formatted with figures, tables, and appendices: approximately 45–50 pages.*
