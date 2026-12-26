@@ -11,11 +11,10 @@ rules_file:
   - /etc/falco/custom_rules.yaml         # IDS project custom rules (mounted)
 
 # ---- Event sources ----
-# Use the eBPF driver (preferred; requires kernel ≥ 5.8 + BTF)
+# Use the modern eBPF driver (requires kernel ≥ 5.8 + BTF). It is built into
+# Falco, so no probe file is needed. The legacy "ebpf" driver was removed in 0.44.
 engine:
-  kind: ebpf
-  ebpf:
-    probe: ${FALCO_BPF_PROBE}           # path to .o file, or blank for auto-detect
+  kind: modern_ebpf
 
 # ---- Output ----
 json_output: true

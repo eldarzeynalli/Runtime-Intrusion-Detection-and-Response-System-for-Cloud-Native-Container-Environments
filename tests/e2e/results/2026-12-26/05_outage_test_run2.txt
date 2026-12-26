@@ -1,0 +1,21 @@
+[2026-12-26 06:05:54] Falco: docker.io/falcosecurity/falco:0.45.2
+[2026-12-26 06:05:54] OK    Falco reports kernel events
+[2026-12-26 06:05:54] === Falco ===
+[2026-12-26 06:05:54] OK    Falco is UP
+[2026-12-26 06:05:54] Stopping Falco
+[2026-12-26 06:07:11] OK    Prometheus alert IDSFalcoDown fired after 77 s
+[2026-12-26 06:07:37] OK    Grafana alert '[IDS] Falco Down' fired after 102 s
+[2026-12-26 06:07:37] Starting Falco
+[2026-12-26 06:08:02] OK    Falco is UP again after 25 s
+[2026-12-26 06:08:12] OK    Prometheus alert IDSFalcoDown cleared after 35 s
+[2026-12-26 06:08:38] OK    Grafana alert '[IDS] Falco Down' cleared after 61 s
+[2026-12-26 06:08:38] === Falcosidekick ===
+[2026-12-26 06:08:38] OK    Falcosidekick is UP
+[2026-12-26 06:08:38] Stopping Falcosidekick
+[2026-12-26 06:10:10] OK    Prometheus alert IDSFalcosidekickDown fired after 92 s
+[2026-12-26 06:10:36] OK    Grafana alert '[IDS] Falcosidekick Down' fired after 118 s
+[2026-12-26 06:10:36] Starting Falcosidekick
+[2026-12-26 06:10:56] OK    Falcosidekick is UP again after 20 s
+[2026-12-26 06:11:12] OK    Prometheus alert IDSFalcosidekickDown cleared after 36 s
+[2026-12-26 06:11:32] OK    Grafana alert '[IDS] Falcosidekick Down' cleared after 56 s
+[2026-12-26 06:11:32] RESULT: PASSED

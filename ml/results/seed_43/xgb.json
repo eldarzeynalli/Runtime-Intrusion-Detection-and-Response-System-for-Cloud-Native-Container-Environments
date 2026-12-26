@@ -1,0 +1,13 @@
+{
+  "model": "xgb",
+  "seed": 43,
+  "train_seconds": 9.0,
+  "n_train": 126279,
+  "thresholds": [
+    0.5,
+    0.5,
+    0.5,
+    0.5,
+    0.5
+  ]
+}

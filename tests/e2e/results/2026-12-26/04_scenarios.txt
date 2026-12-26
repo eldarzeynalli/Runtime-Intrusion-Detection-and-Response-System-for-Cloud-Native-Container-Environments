@@ -1,0 +1,83 @@
+pod/attacker condition met
+Started 2026-12-26 06:01:18 CEST
+Counters at start: ids_alerts_total{source="falco"} 3 ids_alerts_total{source="ml"} 0 ids_alerts_total{source="all"} 3 ids_actions_total 3 ids_errors_total 0 
+
+=== 01_falco_sensitive_file.sh
+  falco:  {"hostname":"minikube","output":"05:01:21.738611121: Warning Sensitive file opened for reading by non-trusted program | file=/etc/shadow gparent=<NA> ggparent=<NA> gggparent=<NA> evt_type=open user=root user_uid=0 user_loginuid=-1 process=cat proc_exepath=/bin/busybox parent=containerd-shim command=cat /etc/shadow terminal=0 container_id=dacfbda96751 container_name=attacker container_image_repository=docker.io/library/alpine container_image_tag=3.19 k8s_pod_name=attacker k8s_ns_name=ids-system","output_fields":{"container.id":"dacfbda96751","container.image.repository":"docker.io/library/alpine","container.image.tag":"3.19","container.name":"attacker","evt.time":1798261281738611121,"evt.type":"open","fd.name":"/etc/shadow","k8s.ns.name":"ids-system","k8s.pod.name":"attacker","proc.aname[2]":null,"proc.aname[3]":null,"proc.aname[4]":null,"proc.cmdline":"cat /etc/shadow","proc.exepath":"/bin/busybox","proc.name":"cat","proc.pname":"containerd-shim","proc.tty":0,"user.loginuid":-1,"user.name":"root","user.uid":0},"priority":"Warning","rule":"Read sensitive file untrusted","source":"syscall","tags":["T1555","container","filesystem","host","maturity_stable","mitre_credential_access"],"time":"2026-12-26T05:01:21.738611121Z"}
+  engine: {"level":"info","ts":1798261281.7603283,"caller":"server/server.go:125","msg":"Falco alert received","rule":"Read sensitive file untrusted","priority":"Warning","pod":"attacker","ns":"ids-system"}
+  engine: {"level":"info","ts":1798261281.76094,"caller":"responder/responder.go:33","msg":"Executing response","action":"LOG","pod":"attacker","namespace":"ids-system","reason":"no matching policy rule","dryRun":true,"source":"falco","ml_label":"","ml_confidence":0}
+  counters: ids_alerts_total{source="falco"} 4 ids_alerts_total{source="ml"} 0 ids_alerts_total{source="all"} 4 ids_actions_total 4 ids_errors_total 0 
+
+=== 02_falco_new_binary.sh
+  falco:  {"hostname":"minikube","output":"05:01:39.278965505: Critical Executing binary not part of base image | proc_exe=/usr/sbin/update-ca-certificates proc_sname=apk gparent=apk proc_exe_ino_ctime=1798261298909830152 proc_exe_ino_mtime=1792527165000000000 proc_exe_ino_ctime_duration_proc_start=368960395 proc_cwd=/ container_start_ts=1798261267173963792 evt_type=execve user=root user_uid=0 user_loginuid=-1 process=update-ca-certi proc_exepath=/usr/sbin/update-ca-certificates parent=ca-certificates command=update-ca-certi terminal=0 exe_flags=EXE_WRITABLE|EXE_UPPER_LAYER container_id=dacfbda96751 container_name=attacker container_image_repository=docker.io/library/alpine container_image_tag=3.19 k8s_pod_name=attacker k8s_ns_name=ids-system","output_fields":{"container.id":"dacfbda96751","container.image.repository":"docker.io/library/alpine","container.image.tag":"3.19","container.name":"attacker","container.start_ts":1798261267173963792,"evt.arg.flags":"EXE_WRITABLE|EXE_UPPER_LAYER","evt.time":1798261299278965505,"evt.type":"execve","k8s.ns.name":"ids-system","k8s.pod.name":"attacker","proc.aname[2]":"apk","proc.cmdline":"update-ca-certi","proc.cwd":"/","proc.exe":"/usr/sbin/update-ca-certificates","proc.exe_ino.ctime":1798261298909830152,"proc.exe_ino.ctime_duration_proc_start":368960395,"proc.exe_ino.mtime":1792527165000000000,"proc.exepath":"/usr/sbin/update-ca-certificates","proc.name":"update-ca-certi","proc.pname":"ca-certificates","proc.sname":"apk","proc.tty":0,"user.loginuid":-1,"user.name":"root","user.uid":0},"priority":"Critical","rule":"Drop and execute new binary in container","source":"syscall","tags":["PCI_DSS_11.5.1","TA0003","container","maturity_stable","mitre_persistence","process"],"time":"2026-12-26T05:01:39.278965505Z"}
+  falco:  {"hostname":"minikube","output":"05:01:39.314967169: Critical Executing binary not part of base image | proc_exe=/usr/sbin/update-ca-certificates proc_sname=apk gparent=apk proc_exe_ino_ctime=1798261298909830152 proc_exe_ino_mtime=1792527165000000000 proc_exe_ino_ctime_duration_proc_start=368960395 proc_cwd=/ container_start_ts=1798261267173963792 evt_type=execve user=root user_uid=0 user_loginuid=-1 process=update-ca-certi proc_exepath=/usr/sbin/update-ca-certificates parent=ca-certificates command=update-ca-certi terminal=0 exe_flags=EXE_WRITABLE|EXE_UPPER_LAYER container_id=dacfbda96751 container_name=attacker container_image_repository=docker.io/library/alpine container_image_tag=3.19 k8s_pod_name=attacker k8s_ns_name=ids-system","output_fields":{"container.id":"dacfbda96751","container.image.repository":"docker.io/library/alpine","container.image.tag":"3.19","container.name":"attacker","container.start_ts":1798261267173963792,"evt.arg.flags":"EXE_WRITABLE|EXE_UPPER_LAYER","evt.time":1798261299314967169,"evt.type":"execve","k8s.ns.name":"ids-system","k8s.pod.name":"attacker","proc.aname[2]":"apk","proc.cmdline":"update-ca-certi","proc.cwd":"/","proc.exe":"/usr/sbin/update-ca-certificates","proc.exe_ino.ctime":1798261298909830152,"proc.exe_ino.ctime_duration_proc_start":368960395,"proc.exe_ino.mtime":1792527165000000000,"proc.exepath":"/usr/sbin/update-ca-certificates","proc.name":"update-ca-certi","proc.pname":"ca-certificates","proc.sname":"apk","proc.tty":0,"user.loginuid":-1,"user.name":"root","user.uid":0},"priority":"Critical","rule":"Drop and execute new binary in container","source":"syscall","tags":["PCI_DSS_11.5.1","TA0003","container","maturity_stable","mitre_persistence","process"],"time":"2026-12-26T05:01:39.314967169Z"}
+  falco:  {"hostname":"minikube","output":"05:01:39.317909559: Critical Executing binary not part of base image | proc_exe=/usr/bin/c_rehash proc_sname=apk gparent=ca-certificates proc_exe_ino_ctime=1798261298909830152 proc_exe_ino_mtime=1792527165000000000 proc_exe_ino_ctime_duration_proc_start=406977991 proc_cwd=/ container_start_ts=1798261267173963792 evt_type=execve user=root user_uid=0 user_loginuid=-1 process=c_rehash proc_exepath=/usr/bin/c_rehash parent=run-parts command=c_rehash /etc/ssl/certs terminal=0 exe_flags=EXE_WRITABLE|EXE_UPPER_LAYER container_id=dacfbda96751 container_name=attacker container_image_repository=docker.io/library/alpine container_image_tag=3.19 k8s_pod_name=attacker k8s_ns_name=ids-system","output_fields":{"container.id":"dacfbda96751","container.image.repository":"docker.io/library/alpine","container.image.tag":"3.19","container.name":"attacker","container.start_ts":1798261267173963792,"evt.arg.flags":"EXE_WRITABLE|EXE_UPPER_LAYER","evt.time":1798261299317909559,"evt.type":"execve","k8s.ns.name":"ids-system","k8s.pod.name":"attacker","proc.aname[2]":"ca-certificates","proc.cmdline":"c_rehash /etc/ssl/certs","proc.cwd":"/","proc.exe":"/usr/bin/c_rehash","proc.exe_ino.ctime":1798261298909830152,"proc.exe_ino.ctime_duration_proc_start":406977991,"proc.exe_ino.mtime":1792527165000000000,"proc.exepath":"/usr/bin/c_rehash","proc.name":"c_rehash","proc.pname":"run-parts","proc.sname":"apk","proc.tty":0,"user.loginuid":-1,"user.name":"root","user.uid":0},"priority":"Critical","rule":"Drop and execute new binary in container","source":"syscall","tags":["PCI_DSS_11.5.1","TA0003","container","maturity_stable","mitre_persistence","process"],"time":"2026-12-26T05:01:39.317909559Z"}
+  engine: {"level":"info","ts":1798261299.284056,"caller":"server/server.go:125","msg":"Falco alert received","rule":"Drop and execute new binary in container","priority":"Critical","pod":"attacker","ns":"ids-system"}
+  engine: {"level":"info","ts":1798261299.2842023,"caller":"detector/detector.go:149","msg":"Policy rule matched","rule":"","action":"ISOLATE","pod":"attacker","ns":"ids-system"}
+  engine: {"level":"info","ts":1798261299.2842717,"caller":"responder/responder.go:33","msg":"Executing response","action":"ISOLATE","pod":"attacker","namespace":"ids-system","reason":"Critical-priority Falco alert — isolate pod","dryRun":true,"source":"falco","ml_label":"","ml_confidence":0}
+  engine: {"level":"info","ts":1798261299.2941484,"caller":"responder/responder.go:104","msg":"[DRY RUN] Would apply NetworkPolicy","policy":"ids-isolate-attacker","ns":"ids-system"}
+  engine: {"level":"info","ts":1798261299.3181388,"caller":"server/server.go:125","msg":"Falco alert received","rule":"Drop and execute new binary in container","priority":"Critical","pod":"attacker","ns":"ids-system"}
+  engine: {"level":"info","ts":1798261299.3181949,"caller":"detector/detector.go:149","msg":"Policy rule matched","rule":"","action":"ISOLATE","pod":"attacker","ns":"ids-system"}
+  engine: {"level":"info","ts":1798261299.318202,"caller":"responder/responder.go:33","msg":"Executing response","action":"ISOLATE","pod":"attacker","namespace":"ids-system","reason":"Critical-priority Falco alert — isolate pod","dryRun":true,"source":"falco","ml_label":"","ml_confidence":0}
+  engine: {"level":"info","ts":1798261299.3182473,"caller":"responder/responder.go:104","msg":"[DRY RUN] Would apply NetworkPolicy","policy":"ids-isolate-attacker","ns":"ids-system"}
+  engine: {"level":"info","ts":1798261299.319364,"caller":"server/server.go:125","msg":"Falco alert received","rule":"Drop and execute new binary in container","priority":"Critical","pod":"attacker","ns":"ids-system"}
+  engine: {"level":"info","ts":1798261299.3193934,"caller":"detector/detector.go:149","msg":"Policy rule matched","rule":"","action":"ISOLATE","pod":"attacker","ns":"ids-system"}
+  engine: {"level":"info","ts":1798261299.3193986,"caller":"responder/responder.go:33","msg":"Executing response","action":"ISOLATE","pod":"attacker","namespace":"ids-system","reason":"Critical-priority Falco alert — isolate pod","dryRun":true,"source":"falco","ml_label":"","ml_confidence":0}
+  engine: {"level":"info","ts":1798261299.319412,"caller":"responder/responder.go:104","msg":"[DRY RUN] Would apply NetworkPolicy","policy":"ids-isolate-attacker","ns":"ids-system"}
+  counters: ids_alerts_total{source="falco"} 7 ids_alerts_total{source="ml"} 0 ids_alerts_total{source="all"} 7 ids_actions_total 7 ids_errors_total 0 
+
+=== 03_falco_shell_spawn.sh
+  counters: ids_alerts_total{source="falco"} 7 ids_alerts_total{source="ml"} 0 ids_alerts_total{source="all"} 7 ids_actions_total 7 ids_errors_total 0 
+
+=== 04_falco_namespace_escape.sh
+  ML or script: Alert sent
+  engine: {"level":"info","ts":1798261332.6548023,"caller":"server/server.go:125","msg":"Falco alert received","rule":"Write to /proc/1/mem","priority":"Emergency","pod":"attacker","ns":"ids-system"}
+  engine: {"level":"info","ts":1798261332.6548474,"caller":"detector/detector.go:149","msg":"Policy rule matched","rule":"","action":"KILL","pod":"attacker","ns":"ids-system"}
+  engine: {"level":"info","ts":1798261332.654855,"caller":"responder/responder.go:33","msg":"Executing response","action":"KILL","pod":"attacker","namespace":"ids-system","reason":"Emergency-priority Falco alert — kill pod immediately","dryRun":true,"source":"falco","ml_label":"","ml_confidence":0}
+  engine: {"level":"info","ts":1798261332.6548812,"caller":"responder/responder.go:127","msg":"[DRY RUN] Would delete pod","pod":"attacker","ns":"ids-system"}
+  counters: ids_alerts_total{source="falco"} 8 ids_alerts_total{source="ml"} 0 ids_alerts_total{source="all"} 8 ids_actions_total 8 ids_errors_total 0 
+
+=== 05_ml_dos.sh
+  ML or script: Label:      dos
+  ML or script: Confidence: 99.9996%
+  engine: {"level":"info","ts":1798261349.8766072,"caller":"server/server.go:176","msg":"ML alert received","label":"dos","confidence":0.9999955892562866,"pod":"victim-pod","container":"victim-pod"}
+  engine: {"level":"info","ts":1798261349.8766696,"caller":"detector/detector.go:149","msg":"Policy rule matched","rule":"","action":"ISOLATE","pod":"victim-pod","ns":"ids-system"}
+  engine: {"level":"info","ts":1798261349.8766773,"caller":"responder/responder.go:33","msg":"Executing response","action":"ISOLATE","pod":"victim-pod","namespace":"ids-system","reason":"ML classifier: denial-of-service attack detected","dryRun":true,"source":"ml","ml_label":"dos","ml_confidence":0.9999955892562866}
+  engine: {"level":"info","ts":1798261349.876693,"caller":"responder/responder.go:104","msg":"[DRY RUN] Would apply NetworkPolicy","policy":"ids-isolate-victim-pod","ns":"ids-system"}
+  counters: ids_alerts_total{source="falco"} 8 ids_alerts_total{source="ml"} 1 ids_alerts_total{source="all"} 9 ids_actions_total 9 ids_errors_total 0 
+
+=== 06_ml_probe.sh
+  ML or script: Label:      probe
+  ML or script: Confidence: 99.99%
+  engine: {"level":"info","ts":1798261365.9212499,"caller":"server/server.go:176","msg":"ML alert received","label":"probe","confidence":0.9999444484710693,"pod":"scanner-pod","container":"scanner-pod"}
+  engine: {"level":"info","ts":1798261365.9212897,"caller":"detector/detector.go:149","msg":"Policy rule matched","rule":"","action":"LOG","pod":"scanner-pod","ns":"ids-system"}
+  engine: {"level":"info","ts":1798261365.921297,"caller":"responder/responder.go:33","msg":"Executing response","action":"LOG","pod":"scanner-pod","namespace":"ids-system","reason":"ML classifier: network probe/scan detected — monitoring","dryRun":true,"source":"ml","ml_label":"probe","ml_confidence":0.9999444484710693}
+  counters: ids_alerts_total{source="falco"} 8 ids_alerts_total{source="ml"} 2 ids_alerts_total{source="all"} 10 ids_actions_total 10 ids_errors_total 0 
+
+=== 07_ml_r2l.sh
+  ML or script: Label:      r2l
+  ML or script: Confidence: 99.96%
+  engine: {"level":"info","ts":1798261381.9882197,"caller":"server/server.go:176","msg":"ML alert received","label":"r2l","confidence":0.9996135830879211,"pod":"ftp-service-pod","container":"ftp-service-pod"}
+  engine: {"level":"info","ts":1798261381.9882607,"caller":"detector/detector.go:149","msg":"Policy rule matched","rule":"","action":"KILL","pod":"ftp-service-pod","ns":"ids-system"}
+  engine: {"level":"info","ts":1798261381.9882689,"caller":"responder/responder.go:33","msg":"Executing response","action":"KILL","pod":"ftp-service-pod","namespace":"ids-system","reason":"ML classifier: remote-to-local unauthorised access detected","dryRun":true,"source":"ml","ml_label":"r2l","ml_confidence":0.9996135830879211}
+  engine: {"level":"info","ts":1798261381.9882843,"caller":"responder/responder.go:127","msg":"[DRY RUN] Would delete pod","pod":"ftp-service-pod","ns":"ids-system"}
+  counters: ids_alerts_total{source="falco"} 8 ids_alerts_total{source="ml"} 3 ids_alerts_total{source="all"} 11 ids_actions_total 11 ids_errors_total 0 
+
+=== 08_ml_u2r.sh
+  ML or script: Label:      u2r
+  ML or script: Confidence: 100.00%
+  engine: {"level":"info","ts":1798261398.1534884,"caller":"server/server.go:176","msg":"ML alert received","label":"u2r","confidence":0.9999638795852661,"pod":"root-pod","container":"root-pod"}
+  engine: {"level":"info","ts":1798261398.1535244,"caller":"detector/detector.go:149","msg":"Policy rule matched","rule":"","action":"KILL","pod":"root-pod","ns":"ids-system"}
+  engine: {"level":"info","ts":1798261398.1535316,"caller":"responder/responder.go:33","msg":"Executing response","action":"KILL","pod":"root-pod","namespace":"ids-system","reason":"ML classifier: user-to-root privilege escalation detected","dryRun":true,"source":"ml","ml_label":"u2r","ml_confidence":0.9999638795852661}
+  engine: {"level":"info","ts":1798261398.1535447,"caller":"responder/responder.go:127","msg":"[DRY RUN] Would delete pod","pod":"root-pod","ns":"ids-system"}
+  counters: ids_alerts_total{source="falco"} 8 ids_alerts_total{source="ml"} 4 ids_alerts_total{source="all"} 12 ids_actions_total 12 ids_errors_total 0 
+
+Finished 2026-12-26 06:03:30 CEST
+Falcosidekick:
+      2 2026/12/26 04:50:43 [INFO]  : Enabled Outputs: [Webhook]
+      1 2026/12/26 04:52:05 [INFO]  : Webhook - Max concurrent requests: 1
+      1 2026/12/26 04:52:05 [INFO]  : Webhook - POST OK (200)
+      1 2026/12/26 04:53:02 [INFO]  : Webhook - POST OK (200)
+      1 2026/12/26 04:53:43 [INFO]  : Webhook - POST OK (200)
+      1 2026/12/26 05:01:21 [INFO]  : Webhook - POST OK (200)
+      3 2026/12/26 05:01:39 [INFO]  : Webhook - POST OK (200)

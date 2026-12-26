@@ -43,3 +43,8 @@ Thumbs.db
 # ── pytest cache ─────────────────────────────────────────────────────────────
 .pytest_cache/
 tests/__pycache__/
+
+# ML experiment outputs: keep tables/metadata, ignore bulky prediction arrays
+ml/results/**/*.npz
+ml/results/**/*.npy
+ml/results/_quick/

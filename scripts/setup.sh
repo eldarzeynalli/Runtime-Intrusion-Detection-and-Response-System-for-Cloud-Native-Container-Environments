@@ -57,11 +57,11 @@ kubectl apply -f k8s/manifests/namespace.yaml
 log "Installing Falco..."
 helm repo add falcosecurity https://falcosecurity.github.io/charts --force-update
 helm repo update
-helm upgrade --install falco falcosecurity/falco \
-  --namespace falco --create-namespace \
-  --set driver.kind=ebpf \
-  --set falcosidekick.enabled=true \
-  --set falcosidekick.config.webhook.address="http://ids-response-engine.${NAMESPACE}.svc.cluster.local:9000/webhook/falco" \
-  --timeout 5m
+# Same namespace, release name and chart version as documented in the values file.
+# --wait makes the script fail if the Falco pods do not become ready.
+helm upgrade --install falco falcosecurity/falco --version 9.2.2 \
+  --namespace "$NAMESPACE" \
+  -f k8s/helm/falco-values.yaml \
+  --wait --timeout 5m
 
 log "Setup complete. Run 'make deploy' to deploy IDS components."

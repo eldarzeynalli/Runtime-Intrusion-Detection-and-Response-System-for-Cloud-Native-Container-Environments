@@ -1,0 +1,36 @@
+{
+  "raw_data_dir": "C:\\Users\\eldar\\Desktop\\IDS\\ml\\data\\raw",
+  "output_dir": "C:\\Users\\eldar\\Desktop\\IDS\\ml\\models\\fine_tuned",
+  "val_frac": 0.15,
+  "seed": 42,
+  "d_token": 192,
+  "n_blocks": 3,
+  "n_heads": 8,
+  "ffn_factor": 1.333,
+  "dropout": 0.1,
+  "pretrained_checkpoint": null,
+  "freeze_blocks": 0,
+  "epochs": 30,
+  "batch_size": 512,
+  "lr": 0.001,
+  "weight_decay": 1e-05,
+  "patience": 5,
+  "use_smote": true,
+  "use_class_weights": true,
+  "use_threshold_tune": true,
+  "smote_max_per_class": 10000,
+  "mlflow_uri": "mlruns",
+  "experiment": "ids-nslkdd-classifier",
+  "num_workers": 0,
+  "seeds": [
+    42,
+    43,
+    44
+  ],
+  "models": [
+    "ft_no_smote",
+    "ft_no_weights"
+  ],
+  "torch": "2.2.2+cpu",
+  "python": "3.12.10 (tags/v3.12.10:0cc8128, Apr  8 2025, 12:21:36) [MSC v.1943 64 bit (AMD64)]"
+}

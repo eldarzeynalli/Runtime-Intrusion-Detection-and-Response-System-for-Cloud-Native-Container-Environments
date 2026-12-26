@@ -1,0 +1,32 @@
+--- scrape targets
+falco http://10.244.0.7:8765/metrics up 
+falcosidekick http://falco-falcosidekick:2801/metrics up 
+ids-ml-service http://ids-ml-service:8000/metrics up 
+ids-response-engine http://ids-response-engine:9000/metrics up 
+kubernetes-pods http://10.244.0.3:8000/metrics up 
+kubernetes-pods http://10.244.0.4:9000/metrics up 
+prometheus http://localhost:9090/metrics up 
+--- prometheus rules
+IDSHighAnomalyRate inactive ok
+IDSResponseEngineErrors inactive ok
+IDSMLServiceDown inactive ok
+IDSFalcoDown inactive ok
+IDSFalcoBlind inactive ok
+IDSFalcosidekickDown inactive ok
+--- falcosecurity_scap_n_evts_total
+{'__name__': 'falcosecurity_scap_n_evts_total', 'instance': '10.244.0.7:8765', 'job': 'falco', 'node': 'minikube', 'pod': 'falco-spv7x'} 57893
+--- rate(falcosecurity_scap_n_evts_total{job="falco"}[5m])
+{'instance': '10.244.0.7:8765', 'job': 'falco', 'node': 'minikube', 'pod': 'falco-spv7x'} 210.81888266666672
+--- falcosecurity_falco_version_info
+{'__name__': 'falcosecurity_falco_version_info', 'instance': '10.244.0.7:8765', 'job': 'falco', 'node': 'minikube', 'pod': 'falco-spv7x', 'version': '0.45.2'} 1
+--- rate(falcosecurity_scap_n_drops_total[5m])
+{'instance': '10.244.0.7:8765', 'job': 'falco', 'node': 'minikube', 'pod': 'falco-spv7x'} 0
+--- grafana rules
+[IDS] ML Service Down inactive ok
+[IDS] Response Engine Down inactive ok
+[IDS] Response Engine Processing Errors inactive ok
+[IDS] Falco Down inactive ok
+[IDS] Falco Receives No Events inactive ok
+[IDS] Falcosidekick Down inactive ok
+[IDS] Sustained High Alert Rate inactive ok
+[IDS] ML Anomaly Spike inactive ok
