@@ -17,9 +17,9 @@ The system is designed in five layers:
    were not loaded in the tests
 3. **ML Classifier** — FT-Transformer trained on NSL-KDD, classifying
    connections into 5 categories (Normal, DoS, Probe, R2L, U2R) with a macro-F1
-   of 0.613 ± 0.012 and a ROC-AUC of 0.896 ± 0.035 on KDDTest+ over five seeds;
-   no significant macro-F1 difference from XGBoost was detected, and it is not
-   connected to live traffic
+   of 0.613 ± 0.012 and a ROC-AUC of 0.896 ± 0.035 on KDDTest+ over five seeds
+   (XGBoost: 0.628 and 0.942); no significant macro-F1 difference between the
+   two was detected, and the classifier is not connected to live traffic
 4. **Response Engine** — Policy-driven actions (KILL, ISOLATE, CORDON, LOG)
    through the Kubernetes API, tested in dry-run mode only
 5. **Observability Stack** — Dashboard, alert rules and centralized logging; the

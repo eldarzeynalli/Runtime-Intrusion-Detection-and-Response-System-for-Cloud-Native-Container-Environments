@@ -26,9 +26,9 @@ response system for cloud-native container environments. It combines:
 ## Results and Limitations
 
 - **Model:** on KDDTest+ over five seeds, the FT-Transformer reaches a macro-F1 of
-  0.613 ± 0.012 and a ROC-AUC of 0.896 ± 0.035. No significant macro-F1 difference from
-  XGBoost (0.628 ± 0.006) was detected, and both models miss most R2L attacks. All tables
-  are in [ml/results/RESULTS.md](ml/results/RESULTS.md).
+  0.613 ± 0.012 and a ROC-AUC of 0.896 ± 0.035. XGBoost reaches 0.628 ± 0.006 and
+  0.942 ± 0.003. No significant macro-F1 difference between the two was detected, and both
+  miss most R2L attacks. All tables are in [ml/results/RESULTS.md](ml/results/RESULTS.md).
 - **Cluster test (26 December 2026):** in a single-node minikube cluster, two of three
   scenarios that rely on real system calls were detected. The other five scenarios use
   hand-built inputs. The alerts for an outage of Falco and Falcosidekick fired and cleared
@@ -57,7 +57,8 @@ response system for cloud-native container environments. It combines:
 ## Quick Start
 
 > **Warning:** `make deploy` starts the response engine in live mode, so it can delete or
-> isolate pods. For a safe trial, install the Helm chart with
+> isolate pods. Its webhooks are not authenticated, so any pod in the cluster could trigger
+> this. For a safe trial, install the Helm chart with
 > `k8s/helm/ids-system/values-minikube.yaml`, which turns on dry-run mode. The cluster test
 > used this chart. The `make` targets below have not been tested end to end.
 
