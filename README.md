@@ -7,16 +7,36 @@
 
 ## Abstract
 
-This project implements a multi-layered runtime intrusion detection and automated response
-framework for cloud-native container environments. It combines:
+This project is a research prototype of a multi-layered runtime intrusion detection and
+response system for cloud-native container environments. It combines:
 
-- **Kernel-level eBPF syscall tracing** for zero-overhead observability
-- **Falco** behavioral rule engine with custom detection rules
+- **Custom eBPF probes** for syscall and network tracing, as a design prototype that has not
+  been compiled or run
+- **Falco** for behavioral detection from real system calls. Eight custom rules are included,
+  but only Falco's default rules were loaded in the tests
 - **Fine-tuned FT-Transformer model** (PyTorch) for ML-based anomaly classification of
   network traffic into 5 classes (normal / dos / probe / r2l / u2r) on the NSL-KDD dataset
-- **Kubernetes-native response engine** (Go) that autonomously isolates or terminates
-  compromised pods
-- **Centralized logging and observability** via ELK Stack + Prometheus + Grafana
+- **Kubernetes-native response engine** (Go) that decides by policy whether to isolate or
+  delete a pod, cordon a node, or only log. It was tested in dry-run mode, which logs the
+  decisions without carrying them out
+- **Centralized logging and monitoring** via ELK Stack + Prometheus + Grafana
+
+---
+
+## Results and Limitations
+
+- **Model:** on KDDTest+ over five seeds, the FT-Transformer reaches a macro-F1 of
+  0.613 ± 0.012 and a ROC-AUC of 0.896 ± 0.035. No significant macro-F1 difference from
+  XGBoost (0.628 ± 0.006) was detected, and both models miss most R2L attacks. All tables
+  are in [ml/results/RESULTS.md](ml/results/RESULTS.md).
+- **Cluster test (26 December 2026):** in a single-node minikube cluster, two of three
+  scenarios that rely on real system calls were detected. The other five scenarios use
+  hand-built inputs. The alerts for an outage of Falco and Falcosidekick fired and cleared
+  in three of three runs; the other six Grafana alert rules were not triggered. Details are
+  in [tests/e2e/results/2026-12-26](tests/e2e/results/2026-12-26/README.md).
+- **No live ML input:** the classifier is not connected to live traffic. The demo scripts
+  send it prepared NSL-KDD feature vectors.
+- **Not tested:** real (non-dry-run) responses and clusters with more than one node.
 
 ---
 
@@ -24,17 +44,22 @@ framework for cloud-native container environments. It combines:
 
 | Component          | Technology                        | Role                                          |
 |--------------------|-----------------------------------|-----------------------------------------------|
-| eBPF Monitor       | libbpf / BCC (C + Python)         | Kernel-level syscall capture, ring buffer I/O |
+| eBPF Monitor       | BCC / libbpf (C + Python)         | Syscall and network probes (prototype, not run) |
 | Detection Engine   | Falco + YAML rules                | Rule-based behavioral anomaly detection       |
 | ML Classifier      | FT-Transformer fine-tuned (PyTorch) | 5-class network traffic classification (NSL-KDD) |
-| Response Engine    | Go + controller-runtime           | K8s-native automated response (isolate/kill)  |
+| Response Engine    | Go + client-go                    | Policy-based response (isolate/kill/cordon/log) |
 | Alert Forwarder    | Falcosidekick                     | Multi-sink alert routing                      |
 | Log Ingestion      | Elasticsearch + Logstash + Kibana | Centralized structured log storage/query      |
-| Metrics/Alerting   | Prometheus + Grafana + Alertmanager | Dashboards, SLOs, alert notifications       |
+| Metrics/Alerting   | Prometheus + Grafana              | Dashboard and alert rules                     |
 
 ---
 
 ## Quick Start
+
+> **Warning:** `make deploy` starts the response engine in live mode, so it can delete or
+> isolate pods. For a safe trial, install the Helm chart with
+> `k8s/helm/ids-system/values-minikube.yaml`, which turns on dry-run mode. The cluster test
+> used this chart. The `make` targets below have not been tested end to end.
 
 ```bash
 # Prerequisites: Docker, docker-compose, minikube/kind, Python ≥ 3.10, Go ≥ 1.22
@@ -43,7 +68,7 @@ framework for cloud-native container environments. It combines:
 # 1. Clone the project
 git clone <repo-url> && cd ids-system
 
-# 2. Start local dev environment (all services via Docker Compose)
+# 2. Start local dev environment (Docker Compose; the response engine is a stub that only logs)
 docker-compose up -d
 
 # 3. Bootstrap a local Kubernetes cluster
@@ -52,10 +77,10 @@ make bootstrap-k8s        # spins up minikube + installs Falco via Helm
 # 4. Deploy all components into the cluster
 make deploy
 
-# 5. Run the ML fine-tuning pipeline (requires labeled data in ml/data/labeled/)
+# 5. Run the ML training pipeline (requires NSL-KDD in ml/data/raw/, see ml/data/README.md)
 make finetune
 
-# 6. Run attack simulations to validate detection
+# 6. Run attack simulations (the eight thesis scenarios are in demo/, see demo/README.md)
 make simulate-attacks
 ```
 
@@ -69,12 +94,13 @@ ids-system/
 │   ├── probes/             # BPF C programs: syscall_monitor, network_monitor
 │   └── loader/             # Python loader using BCC/libbpf
 ├── falco/                  # Falco configuration and custom detection rules
-│   ├── rules/              # custom_rules.yaml, base_rules.yaml
+│   ├── rules/              # custom_rules.yaml
 │   └── config/             # falco.yaml
 ├── ml/                     # ML fine-tuning pipeline and inference service
 │   ├── data/               # raw, processed, labeled datasets
 │   ├── models/             # saved fine-tuned model checkpoints
-│   ├── training/           # finetune.py, dataset.py, evaluate.py
+│   ├── results/            # result tables of the five-seed experiments
+│   ├── training/           # finetune.py, experiments.py, make_tables.py, ...
 │   ├── inference/          # REST API serving the fine-tuned model
 │   └── notebooks/          # Jupyter notebooks for exploration & analysis
 ├── response-engine/        # Kubernetes response controller (Go)
@@ -94,7 +120,9 @@ ids-system/
 │   ├── integration/
 │   ├── e2e/
 │   └── attack-simulations/ # Scripted attack scenarios for validation
-├── scripts/                # setup.sh, deploy.sh, simulate-attack.sh
+├── dashboard/              # React dashboard
+├── demo/                   # Eight demo scenarios
+├── scripts/                # setup.sh, simulate-attack.sh
 ├── docs/                   # Architecture, threat model, roadmap, diagrams
 │   └── diagrams/
 ├── docker-compose.yml      # Local dev environment
@@ -127,14 +155,16 @@ ids-system/
 
 ## Reproducibility
 
-- All ML experiments tracked via **MLflow** (see `ml/`)
-- Random seeds fixed across training, data splits, and evaluation
-- Docker images pinned to **digest hashes** in all manifests
-- `docker-compose.yml` includes deterministic volume mounts for data
-- See [Architecture](docs/architecture.md) for full reproducibility notes
+- The thesis results come from `ml/training/experiments.py` (seeds 42 to 46), and
+  `ml/training/make_tables.py` builds the tables from the saved predictions
+- Random seeds are fixed for training, data splits and evaluation. Whether repeated runs are
+  bit-identical was not tested
+- The raw prediction arrays are not in Git, so rebuilding the tables means re-running the
+  experiments
+- Docker images are referenced by tag, not pinned by digest
 
 ---
 
 ## License
 
-Academic use only. See `LICENSE`.
+Academic use only.

@@ -1,36 +1,38 @@
 ## Runtime Intrusion Detection & Response System for Cloud-Native Containers
 
-A multi-layered intrusion detection and automated response system designed for
-Kubernetes environments, built as a Master's thesis project. The system combines
-kernel-level behavioral monitoring with machine learning-based network traffic
-classification to detect and autonomously respond to security threats in
-real-time.
+A research prototype of a multi-layered intrusion detection and response system
+for Kubernetes, built as a Master's thesis project. The system combines
+behavioral monitoring with Falco, machine learning-based classification of
+network connections, and a policy-driven response engine. It was tested in a
+single-node cluster, with the response engine in dry-run mode.
 
 ### Architecture
 
-The system operates across five detection and response layers:
+The system is designed in five layers:
 
-1. **eBPF Probes** — Kernel-level syscall tracing using CO-RE/BTF for
-   low-overhead container monitoring
-2. **Falco Rules Engine** — Behavioral detection with 8 custom rules mapped to
-   the MITRE ATT&CK framework (container escapes, binary drops, sensitive file
-   reads, shell spawns)
-3. **ML Classifier** — FT-Transformer neural network trained on NSL-KDD,
-   classifying network traffic into 5 categories (Normal, DoS, Probe, R2L, U2R)
-   with a ROC-AUC of 0.906
-4. **Automated Response Engine** — Policy-driven actions (KILL, ISOLATE, CORDON,
-   LOG) executed via the Kubernetes API based on threat severity
-5. **Observability Stack** — Real-time dashboards, alerting, and centralized
-   logging for full operational visibility
+1. **eBPF Probes** — Design prototype of custom syscall and network probes
+   (CO-RE/BTF); not compiled or run
+2. **Falco Rules Engine** — Behavioral detection from real system calls with
+   Falco's default rules; 8 custom rules mapped to MITRE ATT&CK are written but
+   were not loaded in the tests
+3. **ML Classifier** — FT-Transformer trained on NSL-KDD, classifying
+   connections into 5 categories (Normal, DoS, Probe, R2L, U2R) with a macro-F1
+   of 0.613 ± 0.012 and a ROC-AUC of 0.896 ± 0.035 on KDDTest+ over five seeds;
+   no significant macro-F1 difference from XGBoost was detected, and it is not
+   connected to live traffic
+4. **Response Engine** — Policy-driven actions (KILL, ISOLATE, CORDON, LOG)
+   through the Kubernetes API, tested in dry-run mode only
+5. **Observability Stack** — Dashboard, alert rules and centralized logging; the
+   alerts for an outage of Falco and Falcosidekick were tested in the cluster
 
 ### Tech Stack
 
 | Layer              | Technologies                                           |
 |--------------------|--------------------------------------------------------|
-| ML Model           | PyTorch, FT-Transformer, SMOTE, Stratified K-Fold     |
+| ML Model           | PyTorch, FT-Transformer, SMOTE, class weights          |
 | ML Inference API   | FastAPI, Uvicorn                                       |
 | Response Engine    | Go, Kubernetes client-go, Zap logger                   |
-| Behavioral Detection | Falco, Falcosidekick, eBPF (CO-RE)                  |
+| Behavioral Detection | Falco (modern eBPF driver), Falcosidekick            |
 | Orchestration      | Kubernetes, Helm, Minikube, Docker                     |
 | Monitoring         | Prometheus, Grafana (provisioned dashboards + alerts)  |
 | Logging            | Elasticsearch, Logstash, Kibana, Fluent Bit            |
